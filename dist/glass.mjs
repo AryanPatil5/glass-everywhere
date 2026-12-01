@@ -1,6 +1,6 @@
 /*! glass-everywhere | MIT License | Copyright (c) 2026 Aryan Patil
  *  https://github.com/AryanPatil5/glass-everywhere */
-// Generated from skills/glass-everywhere/scripts/glass.js by tools/build-esm.mjs. Do not edit.
+// Generated from skills/glass-everywhere/scripts/glass.js by tools/build.mjs. Do not edit.
 const GlassEverywhere = /* @__PURE__ */ (function () {
   "use strict";
 
@@ -232,7 +232,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     // userAgentData is missing outside secure contexts. Every browser on iOS
     // can be WebKit underneath, so the iOS builds must not match here.
     const ua = navigator.userAgent || "";
-    return /\bChrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
+    return /Chrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
   }
 
   function supportsBackdrop() {

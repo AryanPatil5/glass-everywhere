@@ -37,6 +37,10 @@
     },
     "./glass.css": "./skills/glass-everywhere/scripts/glass.css",
     "./glass.js": "./skills/glass-everywhere/scripts/glass.js",
+    "./react": {
+      "import": "./react/index.mjs",
+      "require": "./dist/react.cjs"
+    },
     "./contrast": "./skills/glass-everywhere/scripts/contrast-core.mjs",
     "./package.json": "./package.json"
   },
@@ -53,8 +57,8 @@
     "**/*.css"
   ],
   "scripts": {
-    "build": "node tools/build-esm.mjs",
-    "check": "node tools/build-esm.mjs --check",
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check",
     "test": "node --test test/*.test.mjs",
     "audit": "node skills/glass-everywhere/scripts/audit.mjs . --strict",
     "prepack": "npm run check"
@@ -62,7 +66,18 @@
   "engines": {
     "node": ">=18"
   },
+  "peerDependencies": {
+    "react": ">=16.8"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
-    "playwright": "^1.65.1"
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

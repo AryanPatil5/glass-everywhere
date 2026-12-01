@@ -48,11 +48,11 @@ test("the script works as a plain global", () => {
 });
 
 test("the drift check passes now and fails after an edit to glass.js", (t) => {
-  const run = (dir) => spawnSync(process.execPath, [join(dir, "tools/build-esm.mjs"), "--check"], { encoding: "utf8" });
+  const run = (dir) => spawnSync(process.execPath, [join(dir, "tools/build.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(run(root).status, 0);
   const dir = mkdtempSync(join(tmpdir(), "glass-drift-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const d of ["tools", "dist", "skills"]) cpSync(root + d, join(dir, d), { recursive: true });
+  for (const d of ["tools", "dist", "skills", "react"]) cpSync(root + d, join(dir, d), { recursive: true });
   const file = join(dir, "skills/glass-everywhere/scripts/glass.js");
   const edited = readFileSync(file, "utf8").replace("ior: 1.5", "ior: 1.6");
   rmSync(file);

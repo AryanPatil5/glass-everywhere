@@ -234,7 +234,7 @@
     // userAgentData is missing outside secure contexts. Every browser on iOS
     // can be WebKit underneath, so the iOS builds must not match here.
     const ua = navigator.userAgent || "";
-    return /\bChrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
+    return /Chrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
   }
 
   function supportsBackdrop() {
