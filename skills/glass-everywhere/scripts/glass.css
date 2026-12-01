@@ -57,6 +57,26 @@
   box-shadow: inset 0 0 0 1px var(--glass-edge-dim), var(--glass-shadow);
 }
 
+/* Where backdrop-filter can't refract, the glass bends a copy of its source.
+   The layer on the lens makes WebKit measure the filter from the element. */
+.glass[data-glass-engine="copy"] {
+  isolation: isolate;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--glass-shadow);
+}
+[data-glass-copy],
+[data-glass-copy] > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+[data-glass-copy] { z-index: -1; pointer-events: none; -webkit-user-select: none; user-select: none; }
+[data-glass-copy] > :first-child { border-radius: 0; will-change: transform; }
+[data-glass-copy] > :last-child { background: var(--glass-fill); box-shadow: inset 0 0 0 1px var(--glass-edge-dim); }
+
 .glass[data-glass-tier="tint"] {
   background: var(--glass-fill-tint) border-box;
   -webkit-backdrop-filter: none;
@@ -92,6 +112,7 @@
     backdrop-filter: none !important;
     box-shadow: var(--glass-shadow);
   }
+  [data-glass-copy] { display: none; }
 }
 
 @media (forced-colors: active) {
@@ -103,6 +124,7 @@
     backdrop-filter: none !important;
     box-shadow: none;
   }
+  [data-glass-copy] { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

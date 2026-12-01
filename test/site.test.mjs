@@ -158,7 +158,7 @@ test("a browser without refraction keeps frost, says so, and fades controls that
   assert.match(await page.textContent("#badge"), /frost/);
   assert.match(await page.textContent("#tier-note"), /keeps frost/);
   await page.click('[data-tier="tint"]');
-  assert.match(await page.textContent("#tier-note"), /^Refract only truly renders/);
+  assert.match(await page.textContent("#tier-note"), /^Only Chromium can refract/);
   await nearPlayground(page);
   assert.equal(await filters(page), 0);
   for (const id of ["bezel", "thickness", "ior", "specular", "lightAngle", "profile"]) assert.ok(await page.isDisabled("#c-" + id), id);

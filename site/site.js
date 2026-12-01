@@ -40,11 +40,11 @@ let chosen;
 
 function showTier() {
   const tier = hero.dataset.glassTier;
-  $("#badge").textContent = `You're seeing: ${tier} (${chosen && chosen === tier ? "chosen below" : WHO[tier]})`;
+  $("#badge").textContent = `You're seeing: ${tier} (${chosen && chosen === tier ? "chosen below" : hero.dataset.glassEngine === "copy" ? "Safari" : WHO[tier]})`;
   for (const b of $$("#tier-switch button")) b.setAttribute("aria-pressed", String(b.dataset.tier === tier));
 }
 
-const HERO = { bezel: 44, thickness: 80 };
+const HERO = { bezel: 44, thickness: 80, source: ".hero > .chart" };
 glass($("#bar"), { bezel: 18, thickness: 40 });
 glass(hero, HERO);
 showTier();
@@ -64,7 +64,7 @@ $("#tier-switch").addEventListener("click", (event) => {
       ? note.dataset.usual
       : got === "solid"
         ? "Your device asks for reduced transparency, more contrast or forced colors, so this page stays solid."
-        : `This browser can't paint refraction behind an element, so it keeps ${got}. Open the page in Chrome, Edge or Brave on a computer to see the glass bend.`;
+        : `This browser can't refract here yet, so it keeps ${got}. Open the page in Safari, Chrome or Edge to see the glass bend.`;
 });
 
 /* ---------- playground ---------- */
@@ -93,7 +93,7 @@ function showLimits() {
   for (const n of [...REFRACT_ONLY, "blur", "saturation"]) form.elements[n].disabled = off.includes(n);
   const note = $("#control-note");
   note.hidden = !off.length;
-  note.textContent = `You're seeing ${tier} here, so the faded controls have nothing to bend. Open the page in Chrome, Edge or Brave on a computer to use them.`;
+  note.textContent = `You're seeing ${tier} here, so the faded controls have nothing to bend. Open the page in Safari, Chrome or Edge to use them.`;
 }
 
 function applyPiece(name) {
@@ -102,7 +102,7 @@ function applyPiece(name) {
   style.setProperty("--glass-radius", radius + "px");
   style.setProperty("--glass-blur", frostBlur + "px");
   style.setProperty("--glass-saturate", options.saturation);
-  glass(pieces[name], options);
+  glass(pieces[name], { ...options, source: "#stage > .chart" });
   if (name === target()) showControls();
 }
 

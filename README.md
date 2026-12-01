@@ -36,13 +36,13 @@ glass-everywhere fixes all three.
 
 | Mode | For | What you get |
 |---|---|---|
-| **Build** | Websites and web apps | Refraction in Chromium, frosted glass in Safari and Firefox, and an opaque surface for people who ask for one |
+| **Build** | Websites and web apps | Refraction in Chromium and Safari, frosted glass in Firefox, and an opaque surface for people who ask for one |
 | **Port** | SwiftUI and UIKit, React Native, Flutter, Compose, web in native shells | Native glass where it exists, with a readable fallback |
 | **Audit** | Glass that already exists | 15 checks for accessibility, browser support and performance, plus a contrast checker |
 
 ## Screenshots
 
-| refract (Chromium) | frost (Safari, Firefox) | solid (user settings) |
+| refract (Chromium, Safari with a source) | frost (Firefox, Safari without one) | solid (user settings) |
 |---|---|---|
 | ![Refracting glass over a test chart](docs/refract-1280.png) | ![Frosted glass over the same chart](docs/frost-1280.png) | ![Opaque panel with a border](docs/solid-1280.png) |
 | ![Refract on a phone](docs/refract-390.png) | ![Frost on a phone](docs/frost-390.png) | ![Solid on a phone](docs/solid-390.png) |
@@ -107,6 +107,14 @@ npm i glass-everywhere
 <script>GlassEverywhere.watch(GlassEverywhere.auto());</script>
 ```
 
+Safari refracts too, if you name the element behind the glass:
+
+```html
+<div class="glass" data-glass data-glass-source=".hero-art">...</div>
+```
+
+It bends a lined-up copy of that element, so use it over a background you control. [Limits](skills/glass-everywhere/references/web.md#refraction-in-safari).
+
 As a module:
 
 ```js
@@ -135,8 +143,8 @@ Each element gets one, automatically:
 
 | Tier | When | Effect |
 |---|---|---|
-| `refract` | Chromium | Real refraction and a rim light |
-| `frost` | Safari, Firefox, and elements over budget | Blur, saturation and a CSS rim light |
+| `refract` | Chromium, and Safari when a source is named | Real refraction and a rim light |
+| `frost` | Firefox, Safari without a source, and elements over budget | Blur, saturation and a CSS rim light |
 | `tint` | No `backdrop-filter` | Translucent fill |
 | `solid` | Reduced transparency, increased contrast or forced colors | Opaque surface with a border |
 

@@ -4,7 +4,7 @@
 
 First release.
 
-- **Web:** `glass.js` and `glass.css` with four tiers (refract, frost, tint, solid), regular and clear variants, three lens profiles, and live response to reduced transparency, contrast and forced colors.
+- **Web:** `glass.js` and `glass.css` with four tiers (refract, frost, tint, solid), regular and clear variants, three lens profiles, refraction in Safari through a copy of a named source, and live response to reduced transparency, contrast and forced colors.
 - **Audit:** 15 rules for web, SwiftUI, React Native, Flutter and Compose projects, with a file, line and fix for each finding.
 - **Contrast:** WCAG 2 checks for text on translucent fills, with the lowest fill opacity that passes.
 - **Agent skill:** Build, Port and Audit modes, with guides for the web and five native stacks.

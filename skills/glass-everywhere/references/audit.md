@@ -34,7 +34,8 @@ Run `scripts/audit.mjs` and `scripts/contrast.mjs` first, then walk this list. T
 ## Compatibility
 
 - [ ] Checked in Chromium, Safari and Firefox, or with each tier forced.
-- [ ] Chrome on iOS gets frost.
+- [ ] Chrome on iOS gets frost, or refracts a named source like Safari.
+- [ ] Each `data-glass-source` is small, styled by classes, and really is what's behind the glass.
 - [ ] Glass looks finished before JavaScript runs, and when it fails.
 - [ ] No ancestor creates a backdrop root (see `web.md`).
 - [ ] Native code checks availability, and its fallback is readable.

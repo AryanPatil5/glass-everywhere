@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Copy engine</title>
+<link rel="stylesheet" href="/skills/glass-everywhere/scripts/glass.css">
+<style>
+  body { margin: 0; height: 1600px; }
+  .scene { position: absolute; left: 0; top: 0; width: 800px; height: 600px; color: #fff; font: 700 40px/1 sans-serif;
+    background: radial-gradient(circle at 300px 200px, #ffd23f 0 90px, transparent 91px), repeating-linear-gradient(45deg, #ee4266 0 18px, #3bceac 18px 36px, #540d6e 36px 54px); }
+  .back { position: absolute; inset: 0; overflow: hidden; }
+  .back i { position: absolute; left: 500px; top: 250px; width: 120px; height: 120px; background: #111; }
+  .one { position: absolute; left: 160px; top: 120px; width: 320px; height: 200px; --glass-radius: 60px; --glass-shadow: 0 0 transparent; }
+</style>
+<div class="scene">
+  <div class="back" id="back"><i id="dot"></i><input type="radio" name="r" checked><span>behind</span></div>
+  <div class="one" id="one">text</div>
+</div>
+<script src="/skills/glass-everywhere/scripts/glass.js"></script>
+</html>

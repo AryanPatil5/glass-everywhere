@@ -210,6 +210,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     variant: "regular",
     saturation: 1.6,
     tier: "auto",
+    engine: "auto",
     maxPixels: 1.5e6,
   });
   // Blur in px for the refract tier. Frost uses --glass-blur from glass.css.
@@ -235,6 +236,9 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     return /Chrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
   }
 
+  // Every browser on iOS, and Safari on the Mac.
+  const isWebKit = () => /^Apple/.test(navigator.vendor || "") && !isChromium();
+
   function supportsBackdrop() {
     return (
       !!window.CSS &&
@@ -253,9 +257,9 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
 
   // Accessibility settings beat a forced tier: forcing is for testing and
   // art direction, not for overruling the person reading the page.
-  function chooseTier(forced) {
+  function chooseTier(forced, canCopy) {
     if (userWantsSolid()) return "solid";
-    const best = detectTier();
+    const best = canCopy ? "refract" : detectTier();
     // WebKit accepts backdrop-filter: url() and then paints nothing, not even
     // a blur, so refract can't be forced on an engine that doesn't draw it.
     if (forced === "refract") return best;
@@ -269,7 +273,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
   const NUMBERS = [
     "bezel", "thickness", "ior", "blur", "saturation", "specular", "lightAngle", "maxPixels",
   ];
-  const WORDS = ["variant", "profile", "tier"];
+  const WORDS = ["variant", "profile", "tier", "engine", "source"];
   const attribute = (name) =>
     "data-glass-" + name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
 
@@ -401,6 +405,145 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
   }
 
   /* ------------------------------------------------------------------ *
+   * Copy engine
+   *
+   * WebKit can't filter what is behind an element, but it can filter the
+   * element's own content. So the glass holds a copy of a source element,
+   * lined up with the original, and bends that. It needs to be told which
+   * element is behind it.
+   * ------------------------------------------------------------------ */
+
+  function findSource(el, source) {
+    let found = source;
+    if (typeof source === "string") {
+      try {
+        found = el.getRootNode().querySelector(source);
+      } catch (_) {
+        found = null;
+      }
+    }
+    const usable = found && found.nodeType === 1 && !el.contains(found) && !/^(HTML|BODY)$/.test(found.tagName);
+    return usable ? found : null;
+  }
+
+  // Text styles a source takes from its ancestors, which a copy wouldn't have.
+  const INHERITED = [
+    "color", "font", "letterSpacing", "wordSpacing", "lineHeight", "textAlign", "textTransform", "direction",
+    "whiteSpace", "visibility",
+  ];
+
+  function cloneSource(source) {
+    const clone = source.cloneNode(true);
+    const before = source.querySelectorAll("canvas");
+    clone.querySelectorAll("canvas").forEach((canvas, i) => {
+      try {
+        canvas.getContext("2d").drawImage(before[i], 0, 0);
+      } catch (_) {
+        // An empty or tainted canvas stays blank.
+      }
+    });
+    clone.querySelectorAll("[data-glass-copy], [data-glass-filters], script, style, link, iframe, object, embed").forEach((n) => n.remove());
+    // Copies must not answer to ids, join radio groups or take focus.
+    for (const n of [clone, ...clone.querySelectorAll("*")])
+      for (const name of ["id", "name", "autofocus", "for", "aria-live", "role"]) n.removeAttribute(name);
+    // Keep the space other glass takes up, but never show glass in glass.
+    clone.querySelectorAll(".glass").forEach((n) => (n.style.visibility = "hidden"));
+
+    const style = getComputedStyle(source);
+    for (const name of INHERITED) clone.style[name] = style[name];
+    clone.style.cssText += `;position:absolute;inset:auto;left:0;top:0;right:auto;bottom:auto;margin:0;box-sizing:border-box;
+      width:${source.offsetWidth}px;height:${source.offsetHeight}px;max-width:none;max-height:none;min-width:0;min-height:0;transition:none;animation:none;will-change:auto`;
+    return clone;
+  }
+
+  // One loop keeps every visible copy lined up, and stops when none is visible.
+  const visibleCopies = new Set();
+  let loop = 0;
+  function tick() {
+    for (const copy of visibleCopies) copy.align();
+    loop = visibleCopies.size ? requestAnimationFrame(tick) : 0;
+  }
+
+  function makeCopy(el, source) {
+    const box = document.createElement("div");
+    box.setAttribute("data-glass-copy", "");
+    box.setAttribute("aria-hidden", "true");
+    box.setAttribute("inert", "");
+    const lens = document.createElement("div");
+    const fill = document.createElement("div");
+    box.append(lens, fill);
+
+    let clone = null;
+    let x = NaN;
+    let y = NaN;
+    let frame = 0;
+    const refresh = () => {
+      clone = cloneSource(source);
+      x = y = NaN;
+      lens.replaceChildren(clone);
+      align();
+    };
+    const refreshSoon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(refresh);
+    };
+    function align() {
+      // A framework may have replaced the children.
+      if (box.parentNode !== el) el.append(box);
+      const a = source.getBoundingClientRect();
+      const b = el.getBoundingClientRect();
+      const nx = a.left - b.left;
+      const ny = a.top - b.top;
+      if (Math.abs(nx - x) < 0.1 && Math.abs(ny - y) < 0.1) return;
+      x = nx;
+      y = ny;
+      clone.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    const position = el.style.position;
+    if (getComputedStyle(el).position === "static") el.style.position = "relative";
+    // The box is placed from the padding edge, so reach out over the border.
+    box.style.inset = `${-el.clientTop}px ${-el.clientLeft}px`;
+    refresh();
+
+    // Swapping a copy inside an observer callback can leave WebKit's layer tree
+    // stale, with the new copy laid out but never painted. Appending it again
+    // after that frame makes WebKit look again, with no visible change.
+    let settle = requestAnimationFrame(() => {
+      settle = requestAnimationFrame(() => el.append(box));
+    });
+
+    const copy = { align };
+    const seen = new IntersectionObserver((entries) => {
+      if (entries[entries.length - 1].isIntersecting) visibleCopies.add(copy);
+      else visibleCopies.delete(copy);
+      if (visibleCopies.size && !loop) loop = requestAnimationFrame(tick);
+    });
+    seen.observe(el);
+    const sized = new ResizeObserver(refreshSoon);
+    sized.observe(source);
+    const changed = new MutationObserver((records) => {
+      const inGlass = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest(".glass, [data-glass-filters]");
+      if (records.some((r) => !inGlass(r.target))) refreshSoon();
+    });
+    changed.observe(source, { subtree: true, childList: true, attributes: true, characterData: true });
+
+    return {
+      setFilter: (value) => (lens.style.filter = value),
+      remove() {
+        seen.disconnect();
+        sized.disconnect();
+        changed.disconnect();
+        cancelAnimationFrame(settle);
+        cancelAnimationFrame(frame);
+        visibleCopies.delete(copy);
+        box.remove();
+        el.style.position = position;
+      },
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
    * API
    * ------------------------------------------------------------------ */
 
@@ -413,14 +556,16 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     if (active.has(el)) active.get(el).destroy();
 
     const o = resolve(el, options);
-    const saved = ["data-glass-tier", "data-glass-variant"].map((n) => [n, el.getAttribute(n)]);
+    const source = o.engine !== "backdrop" && (o.engine === "copy" || isWebKit()) ? findSource(el, o.source) : null;
+    const saved = ["data-glass-tier", "data-glass-variant", "data-glass-engine"].map((n) => [n, el.getAttribute(n)]);
     const hadClass = el.classList.contains("glass");
-    let tier = chooseTier(o.tier);
+    let tier = chooseTier(o.tier, !!source);
     const holdsSlot = tier === "refract" && refracting < MAX_REFRACTING;
     if (tier === "refract" && !holdsSlot) tier = "frost";
     if (holdsSlot) refracting++;
 
     let filter = null;
+    let copy = null;
     let observer = null;
     let frame = 0;
     let lastW = -1;
@@ -429,8 +574,12 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     const setTier = (next) => {
       tier = next;
       el.setAttribute("data-glass-tier", next);
+      if (next === "refract") el.setAttribute("data-glass-engine", source ? "copy" : "backdrop");
+      else el.removeAttribute("data-glass-engine");
     };
     const clearFilter = () => {
+      if (copy) copy.remove();
+      copy = null;
       if (!filter) return;
       el.style.removeProperty("backdrop-filter");
       filter.remove();
@@ -455,7 +604,10 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
       const old = filter;
       filter = next;
       // A fresh id each time is what makes Chromium notice the new maps.
-      el.style.setProperty("backdrop-filter", `url(#${next.id})`);
+      if (source) {
+        if (!copy) copy = makeCopy(el, source);
+        copy.setFilter(`url(#${next.id})`);
+      } else el.style.setProperty("backdrop-filter", `url(#${next.id})`);
       if (old) old.remove();
     }
 
