@@ -1,0 +1,8 @@
+/* .comment { backdrop-filter: url(#ignored) } */
+.nav { backdrop-filter: url(#g) }
+.card {
+  -webkit-backdrop-filter: blur(60px);
+  backdrop-filter: blur(60px);
+  color: #fff;
+}
+.plain { backdrop-filter: blur(8px); }

@@ -1,0 +1,6 @@
+# Deliberately bad samples that the audit tests expect to fail.
+test/fixtures
+# The audit tests embed the same bad code as strings.
+test/audit.test.mjs
+# Assembled site, built from files that are already scanned.
+_site

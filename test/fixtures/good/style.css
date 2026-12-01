@@ -1,0 +1,12 @@
+.nav {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.lens {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  backdrop-filter: url(#g);
+}
+.off { backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) { .nav { backdrop-filter: none; } }
+@media (forced-colors: active) { .nav { background: Canvas; } }

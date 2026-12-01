@@ -1,0 +1,385 @@
+#!/usr/bin/env node
+/*! glass-everywhere | MIT License | Copyright (c) 2026 Aryan Patil */
+// Static audit for glass UI: accessibility, browser support and performance.
+// Node built-ins only. Reads source files as text and never runs them.
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { extname, join, relative, resolve, sep } from "node:path";
+
+const HELP = `Audit a project's glass UI for accessibility, compatibility and performance.
+
+Usage: audit.mjs [dir] [--json] [--strict]
+
+  dir        project folder (default: current folder)
+  --json     machine-readable output
+  --strict   warnings fail too
+
+Paths listed in .glass-everywhere-ignore (one per line, * and ** allowed) are skipped.
+Exit code: 0 clean, 1 errors (or warnings with --strict), 2 bad input.`;
+
+const SKIP_DIRS = new Set([
+  "node_modules", ".git", "dist", "build", ".next", "Pods", "DerivedData", ".gradle", ".dart_tool", "vendor",
+  // Installed agent skills are tools, not the project's UI.
+  ".claude", ".agents", ".codex", ".cursor", ".opencode",
+]);
+const MAX_BYTES = 1024 * 1024;
+const STYLE = new Set([".css", ".scss", ".sass", ".less"]);
+const MARKUP = new Set([".html", ".vue", ".svelte", ".astro"]);
+const SCRIPT = new Set([".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx"]);
+const NATIVE = new Set([".swift", ".kt", ".kts", ".dart"]);
+const SEVERITIES = ["error", "warn", "info"];
+const MAX_SURFACES = 12;
+const MAX_BLUR_PX = 40;
+
+/* ---------- files ---------- */
+
+function readIgnore(root) {
+  const file = join(root, ".glass-everywhere-ignore");
+  if (!existsSync(file)) return () => false;
+  const patterns = readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^\.?\//, "").replace(/\/+$/, ""))
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => {
+      const source = line
+        .replace(/[.+^${}()|[\]\\?]/g, "\\$&")
+        .replace(/\*\*\/|\*\*|\*/g, (m) => (m === "**/" ? "(?:.*/)?" : m === "**" ? ".*" : "[^/]*"));
+      return new RegExp(`^${source}(?:/|$)`);
+    });
+  return (path) => patterns.some((p) => p.test(path));
+}
+
+function collect(root) {
+  const ignored = readIgnore(root);
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = join(dir, entry.name);
+      const rel = relative(root, path).split(sep).join("/");
+      if (ignored(rel)) continue;
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) walk(path);
+        continue;
+      }
+      const ext = extname(entry.name).toLowerCase();
+      if (!entry.isFile() || /\.min\.\w+$/i.test(entry.name)) continue;
+      if (!STYLE.has(ext) && !MARKUP.has(ext) && !SCRIPT.has(ext) && !NATIVE.has(ext)) continue;
+      if (statSync(path).size > MAX_BYTES) continue;
+      const raw = readFileSync(path, "utf8");
+      // Minified without the name: long text squeezed onto a few lines.
+      if (raw.length > 5000 && raw.length / raw.split("\n").length > 1000) continue;
+      const text = stripComments(raw, ext);
+      files.push({ path: rel, ext, text, web: !NATIVE.has(ext), style: STYLE.has(ext), starts: lineStarts(text) });
+    }
+  };
+  walk(root);
+  return files;
+}
+
+// Blank comments out, keeping every offset and newline where it was.
+function stripComments(source, ext) {
+  const blank = (s) => s.replace(/[^\n]/g, " ");
+  if (MARKUP.has(ext)) return source.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, blank);
+  if (ext === ".css") return source.replace(/\/\*[\s\S]*?\*\//g, blank);
+  const token =
+    SCRIPT.has(ext)
+      ? /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+      : /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|url\([^)\n]*\)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+  return source.replace(token, (m) => (m.startsWith("/*") || m.startsWith("//") ? blank(m) : m));
+}
+
+function lineStarts(text) {
+  const out = [0];
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) out.push(i + 1);
+  return out;
+}
+
+function lineAt(file, index) {
+  let lo = 0;
+  let hi = file.starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (file.starts[mid] <= index) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+/* ---------- web helpers ---------- */
+
+const CSS_DECLARATION = /(?<![\w-])(-webkit-)?backdrop-filter\s*:\s*((?:url\([^)]*\)|[^;{}"'`\n])+)/gi;
+const JS_PROPERTY = /\b(Webkit|webkit)?[bB]ackdropFilter\s*[:=]\s*(["'`])((?:(?!\2)[^\n])*)\2/g;
+const JS_SET = /setProperty\(\s*["'](-webkit-)?backdrop-filter["']\s*,\s*(["'`])((?:(?!\2)[^\n])*)\2/g;
+const OFF = /^\s*(none|initial|inherit|unset|revert|revert-layer)\b/i;
+
+// Every active backdrop-filter declaration, with the rule block it sits in.
+function declarations(file) {
+  const out = [];
+  const add = (index, prefixed, value) => {
+    if (OFF.test(value)) return;
+    out.push({ file, index, line: lineAt(file, index), prefixed: !!prefixed, value: value.trim(), block: blockAt(file, index) });
+  };
+  for (const m of file.text.matchAll(CSS_DECLARATION)) {
+    // "@supports (backdrop-filter: ...)" is a question, not a declaration.
+    if (/\(\s*$/.test(file.text.slice(Math.max(0, m.index - 20), m.index))) continue;
+    add(m.index, m[1], m[2]);
+  }
+  if (!file.style) {
+    for (const re of [JS_PROPERTY, JS_SET])
+      for (const m of file.text.matchAll(re)) add(m.index, m[1], m[3]);
+  }
+  return out.sort((a, b) => a.index - b.index);
+}
+
+// The innermost { } around an index, without the contents of nested blocks.
+// Indented Sass has no braces, so use the run of lines at the same indent.
+// A style="" attribute or a bare statement falls back to its own line.
+function blockAt(file, index) {
+  const { text } = file;
+  if (file.ext === ".sass") return sassBlockAt(file, index);
+
+  let depth = 0;
+  let start = -1;
+  for (let i = index - 1; i >= 0; i--) {
+    if (text[i] === "}") depth++;
+    else if (text[i] === "{" && depth-- === 0) {
+      start = i;
+      break;
+    }
+  }
+  const tag = text.lastIndexOf("<", index);
+  const inAttribute =
+    !file.style && tag > start && /^<[a-z][^<>]*\bstyle\s*=\s*["'][^"'<>]*$/i.test(text.slice(tag, index));
+  if (start === -1 || inAttribute) {
+    const line = lineAt(file, index);
+    return { id: `line ${line}`, text: text.slice(file.starts[line - 1], file.starts[line] ?? text.length) };
+  }
+
+  let own = "";
+  depth = 0;
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}") {
+      if (depth === 0) break;
+      depth--;
+    } else if (depth === 0) own += text[i];
+  }
+  return { id: `block ${start}`, text: own };
+}
+
+function sassBlockAt(file, index) {
+  const lines = file.text.split("\n");
+  const at = lineAt(file, index) - 1;
+  const indent = (s) => /^\s*/.exec(s)[0].length;
+  const same = (i) => i >= 0 && i < lines.length && lines[i].trim() && indent(lines[i]) === indent(lines[at]);
+  let from = at;
+  let to = at;
+  while (same(from - 1)) from--;
+  while (same(to + 1)) to++;
+  return { id: `lines ${from}`, text: lines.slice(from, to + 1).join("\n") };
+}
+
+function blursIn(value) {
+  return Array.from(value.matchAll(/blur\(\s*([\d.]+)(px|rem|em)?/g), (m) => Number(m[1]) * (m[2] && m[2] !== "px" ? 16 : 1));
+}
+
+/* ---------- native helpers ---------- */
+
+// Text of a call's arguments, given the index of its opening parenthesis.
+function argumentsAt(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) return text.slice(open + 1, i);
+  }
+  return text.slice(open + 1);
+}
+
+/* ---------- rules ---------- */
+
+export function audit(dir) {
+  const root = resolve(dir);
+  const files = collect(root);
+  const findings = [];
+  const report = (severity, rule, file, where, message, fix) =>
+    findings.push({ severity, rule, file: file.path, line: typeof where === "object" ? where.line : lineAt(file, where), message, fix });
+
+  const web = files.filter((f) => f.web);
+  const all = web.flatMap(declarations);
+  // A prefixed and an unprefixed line in one block paint one surface.
+  const surfaces = [...new Map(all.map((d) => [`${d.file.path}|${d.block.id}`, d]).reverse()).values()].reverse();
+
+  for (const file of web) {
+    const decls = all.filter((d) => d.file === file);
+    const switches = /data-glass-tier|@supports|userAgentData|glass-everywhere|GlassEverywhere/.test(file.text);
+
+    for (const d of decls) {
+      const siblings = decls.filter((o) => o.block.id === d.block.id);
+      if (/url\(/i.test(d.value) && !switches) {
+        const fallback = siblings.some((o) => /blur\(/i.test(o.value) && !/url\(/i.test(o.value));
+        if (!fallback)
+          report("error", "compat/svg-backdrop-only", file, d,
+            "backdrop-filter: url() only renders in Chromium, and this rule has no fallback, so Safari and Firefox show no glass.",
+            "Put a blur() backdrop-filter in this rule and switch to url() only for Chromium, or let glass.js pick the tier.");
+      }
+      if (blursIn(d.value).some((px) => px > MAX_BLUR_PX))
+        report("warn", "perf/large-blur", file, d,
+          `Backdrop blur above ${MAX_BLUR_PX}px is expensive, and costs more on every frame that scrolls behind it.`,
+          "Use 8-24px. Raise the fill opacity if text still needs more separation.");
+      const isStylesheet = file.style || MARKUP.has(file.ext);
+      if (isStylesheet && !d.prefixed && !/url\(/i.test(d.value) && d.block.id.startsWith("line ") === false &&
+          !siblings.some((o) => o.prefixed) && !/-webkit-backdrop-filter/i.test(d.block.text))
+        report("info", "compat/webkit-prefix", file, d,
+          "backdrop-filter without -webkit-backdrop-filter. Safari before 18 needs the prefix.",
+          "Declare -webkit-backdrop-filter with the same value just before it.");
+    }
+
+    for (const d of surfaces.filter((s) => s.file === file)) {
+      const m = /(?<![\w-])color\s*:\s*["'`]?\s*(?:white\b|#fff(?:f|fff|fffff)?\b|rgba?\(\s*255[\s,]+255[\s,]+255)/i.exec(d.block.text);
+      if (m) whiteText(file, d);
+    }
+    for (const m of file.text.matchAll(/["'`][^"'`\n]*\bbackdrop-blur\b[^"'`\n]*["'`]/g))
+      if (/\btext-white\b/.test(m[0])) whiteText(file, m.index);
+
+    const map = file.text.indexOf("feDisplacementMap");
+    if (map !== -1) {
+      const animated =
+        /transition(?:-property)?\s*:[^;{}\n]*(?<![\w-])(?:max-|min-)?(?:width|height)\b/i.exec(file.text) ||
+        /@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*?[^{}]*\{[^{}]*(?<![\w-])(?:max-|min-)?(?:width|height)\s*:/i.exec(file.text) ||
+        /<animate\b[^>]*attributeName=["'](?:width|height)["']/i.exec(file.text) ||
+        /\.animate\(\s*[[{][^)]*\b(?:width|height)\s*:/.exec(file.text);
+      if (animated)
+        report("warn", "perf/animated-map-size", file, animated.index,
+          "Animated width or height on a page with a displacement map forces the map to rebuild every frame.",
+          "Animate transform or opacity, and rebuild the map once when the size settles.");
+    }
+  }
+
+  function whiteText(file, where) {
+    report("info", "a11y/white-text-on-glass", file, where,
+      "White text on glass is unreadable over a bright background.",
+      'Check it: contrast.mjs --fg white --fill "<your fill>" --bg "white,black" and raise the fill to the opacity it prints.');
+  }
+
+  if (surfaces.length > MAX_SURFACES)
+    report("warn", "perf/too-many-surfaces", surfaces[MAX_SURFACES].file, surfaces[MAX_SURFACES],
+      `${surfaces.length} backdrop-filter surfaces in this project. More than ${MAX_SURFACES} usually means glass on content.`,
+      "Keep glass for the floating navigation and controls, and share one class between them.");
+
+  const tailwind = web
+    .map((file) => ({ file, m: /["'`\s]backdrop-blur(?:-[\w[\]]+)?["'`\s]/.exec(file.text) }))
+    .find((t) => t.m && !t.file.style);
+  const firstGlass = surfaces[0] || (tailwind && { file: tailwind.file, line: lineAt(tailwind.file, tailwind.m.index + 1) });
+  if (firstGlass) {
+    // The packaged stylesheet handles both settings but lives in node_modules.
+    const packaged = web.some((f) => /glass-everywhere[^"'`\s]*\/glass\.css/.test(f.text));
+    const handles = (feature) => packaged || web.some((f) => f.text.includes(feature));
+    if (!handles("prefers-reduced-transparency"))
+      report("warn", "a11y/reduced-transparency", firstGlass.file, firstGlass,
+        "Glass is used, but nothing handles prefers-reduced-transparency.",
+        "Add @media (prefers-reduced-transparency: reduce) with an opaque background and no backdrop-filter. Safari lacks this query, so offer an in-app switch too.");
+    if (!handles("forced-colors"))
+      report("info", "a11y/forced-colors", firstGlass.file, firstGlass,
+        "Glass is used, but nothing handles forced-colors (Windows high contrast).",
+        "Add @media (forced-colors: active) with Canvas, CanvasText, a border, and no blur or shadow.");
+  }
+
+  for (const file of files) {
+    const { text } = file;
+    if (file.ext === ".swift") {
+      const effects = [...text.matchAll(/\.glassEffect\(/g)];
+      if (effects.length > 1 && !text.includes("GlassEffectContainer"))
+        report("warn", "swiftui/missing-container", file, effects[1].index,
+          `${effects.length} glassEffect calls without a GlassEffectContainer. Glass can't sample other glass, so neighbours look wrong and cost more.`,
+          "Wrap views that sit together in GlassEffectContainer(spacing:).");
+      const prominent = [...text.matchAll(/\.glassProminent\b/g)];
+      if (prominent.length > 2)
+        report("info", "swiftui/too-many-prominent", file, prominent[2].index,
+          `${prominent.length} prominent glass buttons in one file.`,
+          "Keep one prominent action per view and use .glass for the rest.");
+      for (const m of text.matchAll(/\.glassEffect\(\s*(?:Glass)?\.clear\b/g))
+        report("info", "swiftui/clear-legibility", file, m.index,
+          "Clear glass gives text and symbols little separation from what's behind.",
+          "Use .regular for anything carrying text, or add a dimming layer behind clear glass.");
+      const api = /\.glassEffect\(|\bGlassEffectContainer\b|\.glassEffectID\(|\.glassProminent\b|\.buttonStyle\(\s*\.glass\b|\bUIGlassEffect\b/.exec(text);
+      if (api && !/[#@]available\s*\([^)]*\biOS\s+(?:2[6-9]|[3-9]\d)/.test(text))
+        report("info", "swiftui/availability", file, api.index,
+          "Glass APIs need iOS 26, and this file has no availability check.",
+          "Use if #available(iOS 26, *) with an .ultraThinMaterial fallback, unless the deployment target is already iOS 26.");
+    }
+    if (SCRIPT.has(file.ext) && text.includes("@callstack/liquid-glass")) {
+      const m = /<LiquidGlassView\b/.exec(text);
+      if (m && !text.includes("isLiquidGlassSupported"))
+        report("warn", "react-native/no-fallback", file, m.index,
+          "LiquidGlassView is a plain View where liquid glass isn't available, so content can end up with no background.",
+          "Check isLiquidGlassSupported and give the view a translucent or solid background when it's false.");
+    }
+    if (file.ext === ".dart") {
+      const m = /package:liquid_glass_renderer\//.exec(text);
+      if (m)
+        report("info", "flutter/experimental", file, m.index,
+          "liquid_glass_renderer calls itself experimental.",
+          "Pin the version, test on real devices, and keep a BackdropFilter fallback.");
+    }
+    if (file.ext === ".kt" || file.ext === ".kts") {
+      const custom = Array.from(text.matchAll(/(?:(?:class|object)\s+(\w+)[^:{\n]*|val\s+(\w+)\s*):\s*Shape\b/g), (m) => m[1] || m[2]);
+      const wrong = new RegExp(`\\b(RectangleShape|GenericShape${custom.map((c) => "|" + c).join("")})\\b|object\\s*:\\s*Shape\\b`);
+      for (const m of text.matchAll(/\bdrawBackdrop\s*\(/g)) {
+        const args = argumentsAt(text, m.index + m[0].length - 1);
+        if (!/\blens\s*\(/.test(args)) continue;
+        const shape = /\bshape\s*=\s*\{([^}]*)\}/.exec(args);
+        if (shape && wrong.test(shape[1]))
+          report("error", "compose/lens-shape", file, m.index,
+            "lens() needs a CornerBasedShape. It throws at runtime for this shape.",
+            "Use RoundedCornerShape, CircleShape or another CornerBasedShape, or drop lens() for this shape.");
+      }
+    }
+  }
+
+  const rank = (s) => SEVERITIES.indexOf(s);
+  findings.sort((a, b) => rank(a.severity) - rank(b.severity) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || (a.rule < b.rule ? -1 : 1));
+  const summary = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
+  return { root, files: files.length, findings, summary };
+}
+
+/* ---------- command line ---------- */
+
+function main(argv) {
+  const flags = argv.filter((a) => a.startsWith("-"));
+  const dirs = argv.filter((a) => !a.startsWith("-"));
+  const unknown = flags.find((f) => !["--json", "--strict", "--help", "-h"].includes(f));
+  if (unknown || dirs.length > 1) {
+    console.error(`${unknown ? `Unknown option "${unknown}"` : "Give one folder"}. Try --help.`);
+    return 2;
+  }
+  if (flags.includes("--help") || flags.includes("-h")) {
+    console.log(HELP);
+    return 0;
+  }
+  const dir = dirs[0] || ".";
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+    console.error(`"${dir}" is not a folder.`);
+    return 2;
+  }
+
+  const result = audit(dir);
+  const { summary } = result;
+  if (flags.includes("--json")) console.log(JSON.stringify(result, null, 2));
+  else {
+    for (const f of result.findings)
+      console.log(`${f.severity.padEnd(5)}  ${f.file}:${f.line}  ${f.rule}\n       ${f.message}\n       Fix: ${f.fix}\n`);
+    const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    console.log(`${count(summary.error, "error")}, ${count(summary.warn, "warning")}, ${summary.info} info (${count(result.files, "file")} scanned)`);
+  }
+  return summary.error || (flags.includes("--strict") && summary.warn) ? 1 : 0;
+}
+
+if (process.argv[1] && isEntry()) process.exitCode = main(process.argv.slice(2));
+
+// True when this file is the command being run, even through a symlink.
+function isEntry() {
+  try {
+    return statSync(process.argv[1]).ino === statSync(new URL(import.meta.url)).ino;
+  } catch {
+    return false;
+  }
+}
