@@ -10,17 +10,7 @@
 
 **[Try the live playground](https://aryanpatil5.github.io/glass-everywhere/)**
 
-<!--
-Demo GIF placeholder. To record it (about 15 seconds, 1280x800):
-  1. Open the site in Chrome, start a screen recording, and scroll to the playground.
-  2. Drag the lens slowly across the rings and stripes.
-  3. Scroll up and click refract, frost, tint, solid.
-  4. Switch to a terminal and run: npx glass-everywhere audit .
-  5. Convert it:
-       ffmpeg -i demo.mov -vf "fps=15,scale=960:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse" docs/demo.gif
-  6. Replace the image below with docs/demo.gif.
--->
-[![The playground: a clear glass lens and a regular glass card over a colorful test chart](docs/playground-1280.png)](https://aryanpatil5.github.io/glass-everywhere/#playground)
+[![Dragging a glass lens over a colorful test chart, switching tiers, then running the audit](docs/demo.gif)](https://aryanpatil5.github.io/glass-everywhere/#playground)
 
 ## Why this exists
 
