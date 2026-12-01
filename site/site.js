@@ -1,3 +1,5 @@
+import { checkContrast, formatRatio, parseColor } from "./glass/contrast-core.mjs";
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const { apply, watch } = window.GlassEverywhere;
@@ -98,7 +100,7 @@ function showCode() {
   const body = name === "card" ? "Your text" : "";
   const size = name === "card" ? "padding: 32px 36px" : "width: 230px; height: 150px";
   $("#code-html").textContent =
-    `<link rel="stylesheet" href="glass/glass.css">\n<div class="glass" id="${name}"\n     style="--glass-radius: ${radius}px; ${size}">${body}</div>\n<script src="glass/glass.js"></` + "script>";
+    `<link rel="stylesheet" href="glass/glass.css">\n<div class="glass" id="${name}"\n     style="--glass-radius: ${radius}px;\n            ${size}">${body}</div>\n<script src="glass/glass.js"></` + "script>";
   const options = changed.map(([k, v]) => `  ${k}: ${JSON.stringify(v)},\n`).join("");
   $("#code-js").textContent =
     `const el = document.getElementById("${name}");\nconst handle = GlassEverywhere.apply(el${options ? `, {\n${options}}` : ""});\nGlassEverywhere.watch([handle], null);`;
@@ -207,4 +209,74 @@ document.addEventListener("click", async (event) => {
     button.textContent = "Copy";
     $("#copied").textContent = "";
   }, 1800);
+});
+
+/* ---------- contrast checker ---------- */
+
+const checker = $("#checker");
+
+function check() {
+  const { fg, fill, alpha, bg } = Object.fromEntries(new FormData(checker));
+  $("#o-alpha").value = Number(alpha).toFixed(2);
+  const rows = $("#k-rows");
+  const verdict = $("#k-verdict");
+  let result;
+  try {
+    const { r, g, b } = parseColor(fill);
+    result = checkContrast({ fg, fill: `rgb(${r} ${g} ${b} / ${alpha})`, backgrounds: bg });
+  } catch (error) {
+    rows.replaceChildren();
+    verdict.textContent = error.message;
+    return;
+  }
+  rows.replaceChildren(
+    ...result.rows.map((row) => {
+      const li = document.createElement("li");
+      const sample = document.createElement("span");
+      sample.className = "sample";
+      sample.style.background = row.surface;
+      sample.style.color = fg.trim();
+      sample.textContent = "Readable?";
+      const name = document.createElement("span");
+      name.textContent = "over " + row.background;
+      const score = document.createElement("strong");
+      score.textContent = `${formatRatio(row.ratio)}:1 ${row.pass ? "PASS" : "FAIL"}`;
+      li.append(sample, name, score);
+      return li;
+    })
+  );
+  const minimum =
+    result.minOpacity === null
+      ? "No opacity of this fill passes over every background."
+      : `Minimum fill opacity that passes: ${result.minOpacity}.`;
+  verdict.textContent = `${result.pass ? "PASS" : "FAIL"}. Worst case ${formatRatio(result.worst.ratio)}:1 over ${result.worst.background} (AA needs ${result.target}:1). ${minimum}`;
+}
+checker.addEventListener("input", check);
+checker.addEventListener("submit", (event) => event.preventDefault());
+check();
+
+/* ---------- platform tabs ---------- */
+
+const tabs = $$("#tabs [role=tab]");
+function selectTab(tab) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+selectTab(tabs[0]);
+$("#tabs [role=tablist]").addEventListener("click", (event) => {
+  const tab = event.target.closest("[role=tab]");
+  if (tab) selectTab(tab);
+});
+$("#tabs [role=tablist]").addEventListener("keydown", (event) => {
+  const i = tabs.indexOf(document.activeElement);
+  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+  if (i === -1 || next === undefined) return;
+  event.preventDefault();
+  const tab = tabs[(next + tabs.length) % tabs.length];
+  selectTab(tab);
+  tab.focus();
 });

@@ -1,10 +1,11 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { serve } from "./tools/serve.mjs";
+import { checkContrast, formatRatio } from "../skills/glass-everywhere/scripts/contrast-core.mjs";
 import { audit } from "../skills/glass-everywhere/scripts/audit.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -140,6 +141,76 @@ test("playground: pieces move by pointer and keyboard without rebuilding, and st
   assert.notEqual((await at())[0], p1);
   for (let i = 0; i < 60; i++) await page.keyboard.press("Shift+ArrowLeft");
   assert.match((await at())[0], /translate\(0px,/);
+  await done(page);
+});
+
+test("contrast checker shows correct results", async () => {
+  const page = await open();
+  const rows = () => page.$$eval("#k-rows li strong", (e) => e.map((x) => x.textContent));
+  const verdict = () => page.textContent("#k-verdict");
+  const expected = checkContrast({ fg: "#0b0b0f", fill: "rgb(255 255 255 / .55)", backgrounds: "white,black,#1f4bff" });
+  assert.deepEqual(await rows(), expected.rows.map((r) => `${formatRatio(r.ratio)}:1 PASS`));
+  assert.match(await verdict(), /^PASS\. Worst case 5\.86:1 over black .*Minimum fill opacity that passes: 0\.48\.$/);
+  await page.fill("#k-alpha", "0.2");
+  assert.match(await verdict(), /^FAIL/);
+  assert.match((await rows())[1], /FAIL$/);
+  await page.fill("#k-fg", "#888");
+  await page.fill("#k-fill", "rgb(128, 128, 128)");
+  assert.match(await verdict(), /No opacity of this fill passes/);
+  await page.fill("#k-bg", "white, rgb(1, 2, 3)");
+  assert.equal((await rows()).length, 2);
+  await page.fill("#k-fg", "nope");
+  assert.match(await verdict(), /Can't read color "nope"/);
+  assert.equal((await rows()).length, 0);
+  await done(page);
+});
+
+test("platform tabs work by click and keyboard", async () => {
+  const page = await open();
+  const visible = () => page.$$eval(".panel", (p) => p.filter((e) => !e.hidden).map((e) => e.id));
+  assert.deepEqual(await visible(), ["panel-web"]);
+  await page.click("#tab-flutter");
+  assert.deepEqual(await visible(), ["panel-flutter"]);
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await visible(), ["panel-compose"]);
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await visible(), ["panel-web"]);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "tab-web");
+  await done(page);
+});
+
+test("without JavaScript every recipe and the glass fallback still show", async () => {
+  const page = await open("", { javaScriptEnabled: false });
+  assert.equal(await page.locator(".panel").count(), 5);
+  for (const p of await page.locator(".panel").all()) assert.ok(await p.isVisible());
+  await done(page);
+});
+
+test("copy buttons copy", async () => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.goto(server.url);
+  await page.click('[data-copy="i-npm"]');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "npm i glass-everywhere");
+  assert.equal(await page.textContent("#copied"), "Copied");
+  assert.equal(await page.$$eval("[data-copy]", (b) => b.filter((x) => !document.getElementById(x.dataset.copy)).length), 0);
+  await context.close();
+});
+
+test("CDN paths, sample output and rule list match the real thing", async () => {
+  const page = await open();
+  const pkg = JSON.parse(readFileSync(root + "package.json"));
+  const cdn = [...(await page.textContent("#i-cdn")).matchAll(/npm\/glass-everywhere@([\d.]+)\/([^"]+)/g)];
+  assert.equal(cdn.length, 2);
+  for (const [, version, path] of cdn) {
+    assert.equal(version, pkg.version);
+    assert.ok(existsSync(root + path) && pkg.files.some((f) => path.startsWith(f)), path);
+  }
+  const { stdout } = spawnSync(process.execPath, [root + "skills/glass-everywhere/scripts/audit.mjs", root + "test/fixtures/bad"], { encoding: "utf8" });
+  const sample = (await page.textContent("#sample")).split("\n\n").slice(1);
+  for (const part of sample) assert.ok(stdout.includes(part.trim()), part);
+  const listed = await page.$$eval(".rules dt", (e) => e.map((x) => x.textContent).sort());
+  assert.deepEqual(listed, [...new Set(audit(root + "test/fixtures/bad").findings.map((f) => f.rule))].sort());
   await done(page);
 });
 
