@@ -1,0 +1,111 @@
+/*! glass-everywhere | MIT License | Copyright (c) 2026 Aryan Patil */
+
+/* Variables carry no specificity, so any rule of yours can override them.
+   The default fills keep --glass-fg above WCAG AA (4.5:1) over any background
+   from pure black to pure white. Lower them only after a contrast check. */
+:where(:root, :host) {
+  --glass-radius: 24px;
+  --glass-blur: 14px;
+  --glass-saturate: 1.6;
+  --glass-fill: rgb(255 255 255 / .5);
+  --glass-fill-tint: rgb(255 255 255 / .84);
+  --glass-fill-solid: #fff;
+  --glass-edge: rgb(255 255 255 / .75);
+  --glass-edge-dim: rgb(255 255 255 / .28);
+  --glass-shadow: 0 8px 28px rgb(0 0 0 / .18), 0 1px 3px rgb(0 0 0 / .12);
+  --glass-fg: #0b0b0f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:root, :host) {
+    --glass-fill: rgb(20 20 24 / .62);
+    --glass-fill-tint: rgb(20 20 24 / .86);
+    --glass-fill-solid: #1b1b20;
+    --glass-edge: rgb(255 255 255 / .38);
+    --glass-edge-dim: rgb(255 255 255 / .12);
+    --glass-shadow: 0 8px 28px rgb(0 0 0 / .4), 0 1px 3px rgb(0 0 0 / .3);
+    --glass-fg: #fff;
+  }
+}
+
+/* Clear glass is for lenses and media controls. It has almost no fill, so it
+   gives text no legibility guarantee. */
+:where(.glass[data-glass-variant="clear"]) {
+  --glass-blur: 3px;
+  --glass-fill: rgb(255 255 255 / .04);
+  --glass-fill-tint: rgb(255 255 255 / .28);
+}
+
+/* Frost is the starting point, so glass looks finished before JS runs. */
+.glass {
+  border: 1px solid transparent;
+  border-radius: var(--glass-radius);
+  background: var(--glass-fill) border-box;
+  color: var(--glass-fg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    inset 1px 0 0 var(--glass-edge-dim),
+    inset -1px 0 0 var(--glass-edge-dim),
+    inset 0 -1px 0 var(--glass-edge-dim),
+    var(--glass-shadow);
+}
+
+/* glass.js swaps in the refracting filter, which draws its own rim light. */
+.glass[data-glass-tier="refract"] {
+  box-shadow: inset 0 0 0 1px var(--glass-edge-dim), var(--glass-shadow);
+}
+
+.glass[data-glass-tier="tint"] {
+  background: var(--glass-fill-tint) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glass[data-glass-tier="solid"] {
+  border-color: currentColor;
+  background: var(--glass-fill-solid) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--glass-shadow);
+}
+
+.glass[data-glass-interactive] {
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.glass[data-glass-interactive]:active {
+  transform: scale(.97);
+}
+
+/* Safety nets that work without JS. !important is needed to beat the inline
+   filter glass.js sets, for pages that apply it once and never watch(). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-fill-tint) border-box; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    border-color: currentColor;
+    background: var(--glass-fill-solid) border-box !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: var(--glass-shadow);
+  }
+}
+
+@media (forced-colors: active) {
+  .glass {
+    border-color: CanvasText;
+    background: Canvas border-box !important;
+    color: CanvasText;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass[data-glass-interactive] { transition: none; }
+  .glass[data-glass-interactive]:active { transform: none; }
+}

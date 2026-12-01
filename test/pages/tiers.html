@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tiers</title>
+<link rel="stylesheet" href="/skills/glass-everywhere/scripts/glass.css">
+<style>
+  body { margin: 0; min-height: 100vh; font: 16px/1.45 system-ui, sans-serif;
+    background:
+      radial-gradient(circle at 20% 25%, #ffd23f 0 90px, transparent 91px),
+      radial-gradient(circle at 75% 30%, #111 0 120px, transparent 121px),
+      radial-gradient(circle at 55% 80%, #fff 0 110px, transparent 111px),
+      repeating-linear-gradient(45deg, #ee4266 0 18px, #3bceac 18px 36px, #0ead69 36px 54px, #540d6e 54px 72px); }
+  main { display: grid; gap: 24px; padding: 24px; max-width: 900px; margin: auto; }
+  h1, p { margin: 0 0 6px; } h1 { font-size: 22px; }
+  .card { padding: 28px 32px; }
+  .pill { --glass-radius: 999px; padding: 14px 24px; font: inherit; justify-self: start; }
+  .lens { width: 200px; height: 140px; --glass-radius: 70px; }
+  .huge { display: none; }
+</style>
+<main>
+  <section class="glass card" data-glass id="card"><h1>Regular glass carries text</h1>
+    <p>Body copy must stay readable over black, white and every stripe behind it.</p></section>
+  <button class="glass pill" data-glass data-glass-interactive id="pill">Interactive pill</button>
+  <div class="glass lens" data-glass data-glass-variant="clear" id="lens"></div>
+</main>
+<script src="/skills/glass-everywhere/scripts/glass.js"></script>
+<script>
+  const tier = new URLSearchParams(location.search).get("tier") || undefined;
+  window.watcher = GlassEverywhere.watch(GlassEverywhere.auto("[data-glass]", { tier }));
+</script>
+</html>
