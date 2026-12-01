@@ -1,0 +1,9 @@
+{
+  "name": "glass-everywhere",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Apple-style liquid glass for every browser and every stack, plus an audit that checks people can still read it.",
+  "license": "MIT",
+  "author": "Aryan Patil",
+  "engines": { "node": ">=18" }
+}
