@@ -40,6 +40,9 @@
     "./contrast": "./skills/glass-everywhere/scripts/contrast-core.mjs",
     "./package.json": "./package.json"
   },
+  "bin": {
+    "glass-everywhere": "bin/glass-everywhere.mjs"
+  },
   "files": [
     "skills/glass-everywhere",
     "bin",
