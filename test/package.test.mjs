@@ -23,11 +23,12 @@ test("every exported, main and module path exists", () => {
 test("no runtime dependencies", () => assert.equal(pkg.dependencies, undefined));
 
 test("versions and names agree across manifests", () => {
-  const plugin = json(".claude-plugin/plugin.json");
-  const market = json(".claude-plugin/marketplace.json");
+  const [plugin] = json(".claude-plugin/marketplace.json").plugins;
   assert.equal(plugin.version, pkg.version);
   assert.equal(plugin.name, pkg.name);
-  assert.equal(market.plugins[0].name, plugin.name);
+  // Only the skill folder: pointing at the root would make installs run npm install.
+  assert.ok(existsSync(join(root, plugin.source, "SKILL.md")));
+  assert.ok(!existsSync(join(root, plugin.source, "package.json")));
 });
 
 test("require and import give the same API, and load without a DOM", async () => {
