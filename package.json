@@ -1,10 +1,61 @@
 {
   "name": "glass-everywhere",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Apple-style liquid glass for every browser and every stack, plus an audit that checks people can still read it.",
+  "keywords": [
+    "liquid-glass",
+    "glassmorphism",
+    "glass",
+    "backdrop-filter",
+    "refraction",
+    "ios-26",
+    "swiftui",
+    "react-native",
+    "flutter",
+    "jetpack-compose",
+    "accessibility",
+    "wcag",
+    "agent-skill",
+    "claude-code"
+  ],
+  "homepage": "https://aryanpatil5.github.io/glass-everywhere/",
+  "bugs": {
+    "url": "https://github.com/AryanPatil5/glass-everywhere/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AryanPatil5/glass-everywhere.git"
+  },
   "license": "MIT",
   "author": "Aryan Patil",
+  "main": "./skills/glass-everywhere/scripts/glass.js",
+  "module": "./dist/glass.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/glass.mjs",
+      "require": "./skills/glass-everywhere/scripts/glass.js"
+    },
+    "./glass.css": "./skills/glass-everywhere/scripts/glass.css",
+    "./glass.js": "./skills/glass-everywhere/scripts/glass.js",
+    "./contrast": "./skills/glass-everywhere/scripts/contrast-core.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "skills/glass-everywhere",
+    "bin",
+    "react",
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "build": "node tools/build-esm.mjs",
+    "check": "node tools/build-esm.mjs --check",
+    "test": "node --test test/*.test.mjs",
+    "audit": "node skills/glass-everywhere/scripts/audit.mjs . --strict",
+    "prepack": "npm run check"
+  },
   "engines": {
     "node": ">=18"
   },

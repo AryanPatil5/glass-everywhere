@@ -1,5 +1,5 @@
 // Writes the displacement and rim maps as PNGs so a person can look at them.
-import { deflateSync, crc32 as zcrc } from "node:zlib";
+import * as zlib from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -7,7 +7,7 @@ const glass = createRequire(import.meta.url)("../../skills/glass-everywhere/scri
 const out = process.argv[2] || "test-results/maps";
 mkdirSync(out, { recursive: true });
 
-const crc = zcrc || ((buf) => {
+const crc = zlib.crc32 || ((buf) => {
   let c = ~0;
   for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); }
   return ~c >>> 0;
@@ -23,7 +23,7 @@ function png(w, h, px) {
   head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6;
   const raw = Buffer.alloc((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) Buffer.from(px.buffer, y * w * 4, w * 4).copy(raw, y * (w * 4 + 1) + 1);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 // One contact sheet: a row per shape/profile; displacement left, rim (on grey) right.

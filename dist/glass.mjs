@@ -1,0 +1,540 @@
+/*! glass-everywhere | MIT License | Copyright (c) 2026 Aryan Patil
+ *  https://github.com/AryanPatil5/glass-everywhere */
+// Generated from skills/glass-everywhere/scripts/glass.js by tools/build-esm.mjs. Do not edit.
+const GlassEverywhere = /* @__PURE__ */ (function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------ *
+   * Physics
+   *
+   * The glass is a rounded slab. Its rim (the "bezel") curves down to the
+   * page like the edge of a lens; the middle is flat. Light travels straight
+   * down, bends once where it enters the curved surface and then crosses the
+   * glass to the page, landing a little to the side of where it started.
+   * ------------------------------------------------------------------ */
+
+  const SAMPLES = 128;
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const smootherstep = (t) => {
+    t = clamp(t, 0, 1);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  };
+
+  // Surface height (0..1) across the bezel. x = 0 is the outer edge, x = 1 is
+  // where the flat top starts.
+  const profiles = {
+    squircle: (x) => Math.pow(1 - Math.pow(1 - x, 4), 0.25),
+    circle: (x) => Math.sqrt(1 - Math.pow(1 - x, 2)),
+    // Climbs to a raised rim halfway across, then eases into a shallow dip.
+    // Both halves have zero slope where they meet, so there is no crease.
+    lip: (x) =>
+      x < 0.5
+        ? Math.sqrt(1 - Math.pow(1 - 2 * x, 2))
+        : 1 - 0.07 * smootherstep(2 * x - 1),
+  };
+
+  // Sideways shift in px at 128 points across the bezel. Sampling at cell
+  // centres avoids x = 0, where squircle and circle are vertical.
+  function buildLookup({ bezel, thickness, ior, profile }) {
+    const height = profiles[profile] || profiles.squircle;
+    const shift = new Float64Array(SAMPLES);
+    const steepness = new Float64Array(SAMPLES);
+    const eps = 1e-3;
+    let maxShift = 0;
+
+    for (let i = 0; i < SAMPLES; i++) {
+      const x = (i + 0.5) / SAMPLES;
+      const a = Math.max(0, x - eps);
+      const b = Math.min(1, x + eps);
+      const slope = ((height(b) - height(a)) / (b - a)) * (thickness / bezel);
+      const incoming = Math.atan(slope);
+      // Snell: sin(incoming) * 1 (air) = sin(refracted) * ior (glass)
+      const refracted = Math.asin(clamp(Math.sin(incoming) / ior, -1, 1));
+      shift[i] = height(x) * thickness * Math.tan(incoming - refracted);
+      // Signed: a slope that falls inward (lip's dip) faces the other way.
+      steepness[i] = Math.sign(incoming) * (1 - Math.cos(incoming));
+      maxShift = Math.max(maxShift, Math.abs(shift[i]));
+    }
+    return { shift, steepness, maxShift };
+  }
+
+  function sample(table, x) {
+    const pos = clamp(x * SAMPLES - 0.5, 0, SAMPLES - 1);
+    const i = Math.floor(pos);
+    const j = Math.min(SAMPLES - 1, i + 1);
+    return table[i] + (table[j] - table[i]) * (pos - i);
+  }
+
+  const MAP_DEFAULTS = {
+    bezel: 24,
+    thickness: 60,
+    ior: 1.5,
+    profile: "squircle",
+    specular: 0.6,
+    lightAngle: -60,
+  };
+
+  /**
+   * Compute the displacement and rim-light maps for one element size.
+   * Pure arithmetic: returns plain RGBA arrays and needs no DOM.
+   */
+  function buildMaps(options) {
+    const o = Object.assign({}, MAP_DEFAULTS, options);
+    const width = Math.max(1, Math.round(o.width));
+    const height = Math.max(1, Math.round(o.height));
+    const halfW = width / 2;
+    const halfH = height / 2;
+    const half = Math.min(halfW, halfH);
+    const radius = clamp(o.radius || 0, 0, half);
+    const bezel = clamp(o.bezel, 1, Math.max(1, half));
+    // A clamped bezel would make the same thickness far steeper and throw
+    // samples past the far side of small pills, so keep the lens proportions.
+    const thickness = Math.max(0, o.thickness) * (bezel / Math.max(1, o.bezel));
+    const ior = Math.max(1, o.ior);
+    const { shift, steepness, maxShift } = buildLookup({
+      bezel,
+      thickness,
+      ior,
+      profile: o.profile,
+    });
+
+    const displacement = new Uint8ClampedArray(width * height * 4);
+    const rim = new Uint8ClampedArray(width * height * 4);
+    const angle = (o.lightAngle * Math.PI) / 180;
+    const lightX = Math.cos(angle);
+    const lightY = Math.sin(angle);
+    // Distances use the real corner radius. Normals use a radius of at least
+    // one bezel, which stops a hard diagonal seam in tight corners.
+    const turn = clamp(Math.max(radius, bezel), 0, half);
+
+    for (let py = 0; py < height; py++) {
+      for (let px = 0; px < width; px++) {
+        const i = (py * width + px) * 4;
+        const x = px + 0.5 - halfW;
+        const y = py + 0.5 - halfH;
+        const ax = Math.abs(x);
+        const ay = Math.abs(y);
+
+        // Signed distance to the rounded rectangle (negative inside).
+        const qx = ax - halfW + radius;
+        const qy = ay - halfH + radius;
+        const distance =
+          Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
+          Math.min(Math.max(qx, qy), 0) -
+          radius;
+        const depth = -distance;
+
+        let red = 128;
+        let green = 128;
+        let light = 0;
+
+        if (depth > -1 && depth < bezel) {
+          // Outward normal.
+          const tx = ax - halfW + turn;
+          const ty = ay - halfH + turn;
+          let nx;
+          let ny;
+          if (tx > 0 && ty > 0) {
+            const len = Math.hypot(tx, ty) || 1;
+            nx = tx / len;
+            ny = ty / len;
+          } else if (tx > ty) {
+            nx = 1;
+            ny = 0;
+          } else {
+            nx = 0;
+            ny = 1;
+          }
+          if (x < 0) nx = -nx;
+          if (y < 0) ny = -ny;
+
+          const t = clamp(depth / bezel, 0, 1);
+          if (depth > 0) {
+            // Convex glass looks toward its centre: sample along -normal.
+            const mag = maxShift > 0 ? sample(shift, t) / maxShift : 0;
+            red = 128 - nx * mag * 127;
+            green = 128 - ny * mag * 127;
+          }
+
+          const steep = sample(steepness, t);
+          const facing = (nx * lightX + ny * lightY) * Math.sign(steep);
+          const front = Math.max(0, facing);
+          const back = Math.max(0, -facing);
+          const coverage = clamp(depth + 0.5, 0, 1);
+          light =
+            Math.abs(steep) *
+            (front * front + 0.35 * back * back) *
+            o.specular *
+            coverage;
+        }
+
+        displacement[i] = Math.round(red);
+        displacement[i + 1] = Math.round(green);
+        displacement[i + 2] = 128;
+        displacement[i + 3] = 255;
+        rim[i] = rim[i + 1] = rim[i + 2] = 255;
+        rim[i + 3] = Math.round(clamp(light, 0, 1) * 255);
+      }
+    }
+
+    // feDisplacementMap moves each sample by scale * (channel / 255 - 0.5).
+    // The map stores the shift as a fraction of maxShift, and a full-strength
+    // channel is 0.5 away from neutral, so scale must be 2 * maxShift for the
+    // strongest pixel to travel exactly maxShift px (to within 8-bit rounding).
+    return {
+      width,
+      height,
+      radius,
+      bezel,
+      maxShift,
+      scale: 2 * maxShift,
+      displacement,
+      rim,
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Tiers
+   * ------------------------------------------------------------------ */
+
+  const TIERS = ["refract", "frost", "tint", "solid"];
+  const MAX_REFRACTING = 8;
+  const USER_SETTINGS = [
+    "(prefers-reduced-transparency: reduce)",
+    "(prefers-contrast: more)",
+    "(forced-colors: active)",
+  ];
+
+  const defaults = Object.assign({}, MAP_DEFAULTS, {
+    variant: "regular",
+    saturation: 1.6,
+    tier: "auto",
+    maxPixels: 1.5e6,
+  });
+  // Blur in px for the refract tier. Frost uses --glass-blur from glass.css.
+  const VARIANT_BLUR = { regular: 3, clear: 0.4 };
+
+  const hasDOM = () => typeof window !== "undefined" && typeof document !== "undefined";
+  const matches = (query) => {
+    try {
+      return window.matchMedia(query).matches;
+    } catch (_) {
+      return false;
+    }
+  };
+  const userWantsSolid = () => USER_SETTINGS.some(matches);
+
+  function isChromium() {
+    const data = navigator.userAgentData;
+    if (data && Array.isArray(data.brands) && data.brands.length)
+      return data.brands.some((b) => b.brand === "Chromium");
+    // userAgentData is missing outside secure contexts. Every browser on iOS
+    // can be WebKit underneath, so the iOS builds must not match here.
+    const ua = navigator.userAgent || "";
+    return /\bChrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
+  }
+
+  function supportsBackdrop() {
+    return (
+      !!window.CSS &&
+      (CSS.supports("backdrop-filter", "blur(1px)") ||
+        CSS.supports("-webkit-backdrop-filter", "blur(1px)"))
+    );
+  }
+
+  /** The best tier this browser and this person's settings allow. */
+  function detectTier() {
+    if (!hasDOM()) return "frost";
+    if (userWantsSolid()) return "solid";
+    if (!supportsBackdrop()) return "tint";
+    return isChromium() ? "refract" : "frost";
+  }
+
+  // Accessibility settings beat a forced tier: forcing is for testing and
+  // art direction, not for overruling the person reading the page.
+  function chooseTier(forced) {
+    if (userWantsSolid()) return "solid";
+    return TIERS.includes(forced) ? forced : detectTier();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Options
+   * ------------------------------------------------------------------ */
+
+  const NUMBERS = [
+    "bezel", "thickness", "ior", "blur", "saturation", "specular", "lightAngle", "maxPixels",
+  ];
+  const WORDS = ["variant", "profile", "tier"];
+  const attribute = (name) =>
+    "data-glass-" + name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+
+  function fromAttributes(el) {
+    const out = {};
+    for (const name of NUMBERS) {
+      const raw = el.getAttribute(attribute(name));
+      if (raw !== null && raw.trim() !== "" && Number.isFinite(Number(raw))) out[name] = Number(raw);
+    }
+    for (const name of WORDS) {
+      const raw = el.getAttribute(attribute(name));
+      if (raw) out[name] = raw;
+    }
+    return out;
+  }
+
+  // Ignore undefined so `apply(el, { blur: props.blur })` keeps the default.
+  const defined = (o) =>
+    Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null));
+
+  function resolve(el, options) {
+    const o = Object.assign({}, defaults, fromAttributes(el), defined(options));
+    if (!VARIANT_BLUR[o.variant]) o.variant = defaults.variant;
+    if (!profiles[o.profile]) o.profile = defaults.profile;
+    if (o.blur === undefined) o.blur = VARIANT_BLUR[o.variant];
+    return o;
+  }
+
+  // border-top-left-radius computes to "12px", "50%" or "12px 30%".
+  function readRadius(el, width, height) {
+    const parts = getComputedStyle(el).borderTopLeftRadius.split(" ");
+    const px = (value, side) => {
+      const n = parseFloat(value) || 0;
+      return /%$/.test(value) ? (n / 100) * side : n;
+    };
+    return Math.min(px(parts[0], width), px(parts[1] || parts[0], height), width / 2, height / 2);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * SVG filter (refract tier only)
+   * ------------------------------------------------------------------ */
+
+  const SVG = "http://www.w3.org/2000/svg";
+  let filterCount = 0;
+
+  function node(name, attributes, parent) {
+    const n = document.createElementNS(SVG, name);
+    for (const key in attributes) n.setAttribute(key, attributes[key]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  // Inside a shadow root url(#id) only finds filters in that same root.
+  function filterHost(el) {
+    const root = el.getRootNode();
+    const home = root.host ? root : document.body;
+    for (const child of home.children)
+      if (child.hasAttribute("data-glass-filters")) return child;
+    const svg = node("svg", { "data-glass-filters": "", "aria-hidden": "true", width: 0, height: 0 }, home);
+    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+    return svg;
+  }
+
+  function toURL(pixels, width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").putImageData(new ImageData(pixels, width, height), 0, 0);
+    return canvas.toDataURL();
+  }
+
+  // Elements that share a size and settings share their maps.
+  const mapCache = new Map();
+  function mapsFor(spec) {
+    const key = JSON.stringify(spec);
+    let hit = mapCache.get(key);
+    if (!hit) {
+      const m = buildMaps(spec);
+      hit = {
+        scale: m.scale,
+        displacement: toURL(m.displacement, m.width, m.height),
+        rim: toURL(m.rim, m.width, m.height),
+      };
+      mapCache.set(key, hit);
+      if (mapCache.size > 16) mapCache.delete(mapCache.keys().next().value);
+    }
+    return hit;
+  }
+
+  function buildFilter(el, width, height, o) {
+    const maps = mapsFor({
+      width,
+      height,
+      radius: readRadius(el, width, height),
+      bezel: o.bezel,
+      thickness: o.thickness,
+      ior: o.ior,
+      profile: o.profile,
+      specular: o.specular,
+      lightAngle: o.lightAngle,
+    });
+    const box = { x: 0, y: 0, width, height };
+    const filter = node(
+      "filter",
+      Object.assign(
+        {
+          id: "glass-everywhere-" + ++filterCount,
+          filterUnits: "userSpaceOnUse",
+          primitiveUnits: "userSpaceOnUse",
+          "color-interpolation-filters": "sRGB",
+        },
+        box
+      )
+    );
+    const image = (href, result) =>
+      node("feImage", Object.assign({ href, result, preserveAspectRatio: "none" }, box), filter);
+
+    node("feGaussianBlur", { in: "SourceGraphic", stdDeviation: o.blur, result: "soft" }, filter);
+    image(maps.displacement, "map");
+    node(
+      "feDisplacementMap",
+      { in: "soft", in2: "map", scale: maps.scale, xChannelSelector: "R", yChannelSelector: "G", result: "bent" },
+      filter
+    );
+    node("feColorMatrix", { in: "bent", type: "saturate", values: o.saturation, result: "vivid" }, filter);
+    image(maps.rim, "rim");
+    node("feComposite", { in: "rim", in2: "vivid", operator: "over" }, filter);
+    return filter;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * API
+   * ------------------------------------------------------------------ */
+
+  const active = new Map(); // element -> handle
+  const records = new WeakMap(); // handle -> { el, options, destroyed }
+  let refracting = 0;
+
+  function apply(el, options) {
+    // Destroying first puts the author's own data attributes back.
+    if (active.has(el)) active.get(el).destroy();
+
+    const o = resolve(el, options);
+    const saved = ["data-glass-tier", "data-glass-variant"].map((n) => [n, el.getAttribute(n)]);
+    const hadClass = el.classList.contains("glass");
+    let tier = chooseTier(o.tier);
+    const holdsSlot = tier === "refract" && refracting < MAX_REFRACTING;
+    if (tier === "refract" && !holdsSlot) tier = "frost";
+    if (holdsSlot) refracting++;
+
+    let filter = null;
+    let observer = null;
+    let frame = 0;
+    let lastW = -1;
+    let lastH = -1;
+
+    const setTier = (next) => {
+      tier = next;
+      el.setAttribute("data-glass-tier", next);
+    };
+    const clearFilter = () => {
+      if (!filter) return;
+      el.style.removeProperty("backdrop-filter");
+      filter.remove();
+      filter = null;
+    };
+
+    function rebuild() {
+      // Layout size, so a press scale() or other transform never rebuilds.
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      if (!w || !h) return clearFilter();
+      if (w * h > o.maxPixels) {
+        clearFilter();
+        return setTier("frost");
+      }
+      setTier("refract");
+      const next = buildFilter(el, w, h, o);
+      filterHost(el).appendChild(next);
+      const old = filter;
+      filter = next;
+      // A fresh id each time is what makes Chromium notice the new maps.
+      el.style.setProperty("backdrop-filter", `url(#${next.id})`);
+      if (old) old.remove();
+    }
+
+    el.classList.add("glass");
+    el.setAttribute("data-glass-variant", o.variant);
+    setTier(tier);
+
+    if (holdsSlot) {
+      rebuild();
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(rebuild);
+        });
+        observer.observe(el, { box: "border-box" });
+      }
+    }
+
+    const record = { el, options, destroyed: false };
+    const handle = {
+      get tier() {
+        return tier;
+      },
+      destroy() {
+        if (record.destroyed) return;
+        record.destroyed = true;
+        if (observer) observer.disconnect();
+        cancelAnimationFrame(frame);
+        clearFilter();
+        if (holdsSlot) refracting--;
+        for (const [name, value] of saved) {
+          if (value === null) el.removeAttribute(name);
+          else el.setAttribute(name, value);
+        }
+        if (!hadClass) el.classList.remove("glass");
+        if (active.get(el) === handle) active.delete(el);
+      },
+    };
+    records.set(handle, record);
+    active.set(el, handle);
+    return handle;
+  }
+
+  /** Apply to everything matching. Shared options lose to an element's own attributes. */
+  function auto(selector, options) {
+    if (!hasDOM()) return [];
+    return Array.from(document.querySelectorAll(selector || "[data-glass]"), (el) => {
+      if (active.has(el)) active.get(el).destroy();
+      return apply(el, Object.assign({}, defined(options), fromAttributes(el)));
+    });
+  }
+
+  /**
+   * Re-apply when the reduced transparency, contrast or forced colors setting
+   * changes. `handles` is updated in place, so it always holds live handles.
+   * Pass selector = null to watch only the given handles.
+   */
+  function watch(handles, selector, options) {
+    const list = handles || [];
+    if (!hasDOM() || !window.matchMedia) return { handles: list, stop() {} };
+    const queries = USER_SETTINGS.map((q) => window.matchMedia(q));
+
+    const update = () => {
+      const live = list.map((h) => records.get(h)).filter((r) => r && !r.destroyed);
+      for (const r of live) active.get(r.el).destroy();
+      const next = live.map((r) => apply(r.el, r.options));
+      if (selector !== null) {
+        for (const el of document.querySelectorAll(selector || "[data-glass]"))
+          if (!active.has(el)) next.push(apply(el, Object.assign({}, defined(options), fromAttributes(el))));
+      }
+      list.splice(0, list.length, ...next);
+    };
+    for (const q of queries) q.addEventListener("change", update);
+    return {
+      handles: list,
+      stop() {
+        for (const q of queries) q.removeEventListener("change", update);
+      },
+    };
+  }
+
+  return { apply, auto, watch, detectTier, buildMaps, buildLookup, defaults, profiles };
+})();
+
+export const { apply, auto, watch, detectTier, buildMaps, buildLookup, defaults, profiles } = GlassEverywhere;
+export default GlassEverywhere;
