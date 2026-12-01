@@ -144,6 +144,33 @@ test("playground: pieces move by pointer and keyboard without rebuilding, and st
   await done(page);
 });
 
+test("a browser without refraction keeps frost, says so, and fades controls that can't work", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.problems = [];
+  page.on("pageerror", (e) => page.problems.push(String(e)));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgentData", { value: undefined });
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" });
+  });
+  await page.goto(server.url);
+  await page.click('[data-tier="refract"]');
+  assert.equal(await tier(page, "#hero-glass"), "frost");
+  assert.match(await page.textContent("#badge"), /frost/);
+  assert.match(await page.textContent("#tier-note"), /keeps frost/);
+  await page.click('[data-tier="tint"]');
+  assert.match(await page.textContent("#tier-note"), /^Refract only truly renders/);
+  await nearPlayground(page);
+  assert.equal(await filters(page), 0);
+  for (const id of ["bezel", "thickness", "ior", "specular", "lightAngle", "profile"]) assert.ok(await page.isDisabled("#c-" + id), id);
+  for (const id of ["blur", "saturation", "radius", "variant"]) assert.ok(await page.isEnabled("#c-" + id), id);
+  assert.ok(await page.isVisible("#control-note"));
+  assert.equal(await page.textContent("#o-blur"), "3px");
+  await page.fill("#c-blur", "9");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#lens")).backdropFilter.includes("blur(9px)"));
+  assert.match(await page.textContent("#code-html"), /--glass-blur: 9px/);
+  await done(page);
+});
+
 test("contrast checker shows correct results", async () => {
   const page = await open();
   const rows = () => page.$$eval("#k-rows li strong", (e) => e.map((x) => x.textContent));
@@ -230,8 +257,13 @@ test("meta tags are complete and og.png is 1200x630", async () => {
 });
 
 test("labels, headings, no horizontal scroll, no layout shift", async () => {
-  for (const width of [1280, 390]) {
+  // The wide font stands in for systems whose default font is wider than this one's.
+  for (const [width, font] of [[1280], [390], [1280, "Verdana"], [390, "Verdana"]]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
+    if (font) await page.route("**/site.css", async (route) => {
+      const body = (await (await route.fetch()).text()).replace("--sans: system-ui", `--sans: ${font}`);
+      return route.fulfill({ contentType: "text/css", body });
+    });
     await page.addInitScript(() => { window.shift = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.shift += e.value))).observe({ type: "layout-shift", buffered: true }); });
     await page.goto(server.url);
     const height = await page.evaluate(() => document.body.scrollHeight);
@@ -243,8 +275,8 @@ test("labels, headings, no horizontal scroll, no layout shift", async () => {
       noAlt: document.querySelectorAll("img:not([alt])").length,
       h1: document.querySelectorAll("h1").length,
     }));
-    assert.ok(r.shift < 0.01, `layout shift ${r.shift} at ${width}`);
-    assert.ok(r.overflow <= 0, `overflow ${r.overflow} at ${width}`);
+    assert.ok(r.shift < 0.01, `layout shift ${r.shift} at ${width} ${font || ""}`);
+    assert.ok(r.overflow <= 0, `overflow ${r.overflow} at ${width} ${font || ""}`);
     assert.deepEqual(r.unnamed, []);
     assert.equal(r.noAlt, 0);
     assert.equal(r.h1, 1);

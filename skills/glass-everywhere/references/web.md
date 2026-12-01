@@ -30,7 +30,7 @@ Pass options to `apply`, `auto` or `<Glass options>`, or set attributes on an el
 | `saturation` | `data-glass-saturation` | `1.6` | Color boost for the refract tier. Frost uses `--glass-saturate` |
 | `specular` | `data-glass-specular` | `0.6` | Rim light strength, 0 to 1 |
 | `lightAngle` | `data-glass-light-angle` | `-60` | Where the light comes from, in degrees. 0 is right, -90 is top |
-| `tier` | `data-glass-tier` | `auto` | Force `refract`, `frost`, `tint` or `solid`. User settings still win |
+| `tier` | `data-glass-tier` | `auto` | Force `frost`, `tint` or `solid`. `refract` only takes effect in Chromium. User settings still win |
 | `maxPixels` | `data-glass-max-pixels` | `1500000` | Elements with a larger area use frost |
 
 CSS variables, settable on `:root` or any element: `--glass-radius`, `--glass-blur`, `--glass-saturate`, `--glass-fill`, `--glass-fill-tint`, `--glass-fill-solid`, `--glass-edge`, `--glass-edge-dim`, `--glass-shadow`, `--glass-fg`. Dark values follow `prefers-color-scheme`. If the site has its own theme switch, set the variables in that theme's rule.
@@ -143,7 +143,7 @@ Importing the module on a server is safe; calling `apply` there is not. In Next.
 
 ## Browser facts
 
-- **SVG filters in `backdrop-filter`** are painted by Chromium only. Other engines may accept the syntax without painting it, so `@supports` can't detect it and a fallback earlier in the same rule may be discarded. That is why `glass.js` detects the engine and switches tiers.
+- **SVG filters in `backdrop-filter`** are painted by Chromium only. WebKit (checked on macOS 26.3) accepts the syntax and paints nothing at all, so `@supports` reports true and an earlier `blur()` in the same rule is overridden. Firefox may do the same. That is why `glass.js` detects the engine and switches tiers.
 - **`backdrop-filter`** is unprefixed in Chrome 76+, Edge 79+, Firefox 103+ and Safari 18+. Safari 9 to 17 needs `-webkit-`.
 - **`navigator.userAgentData`** exists in Chromium 90+ on secure contexts. It is missing in Safari, Firefox, Android WebView and plain-HTTP pages, so a user agent check is the fallback. Chrome on iOS is usually WebKit, so it gets frost.
 - **`prefers-reduced-transparency`** works in Chromium 118+. Firefox has it behind a preference, and Safari doesn't support it. For those people, offer an in-app "Reduce transparency" switch that sets `tier: "solid"`.

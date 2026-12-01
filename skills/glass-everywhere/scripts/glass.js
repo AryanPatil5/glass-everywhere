@@ -257,7 +257,11 @@
   // art direction, not for overruling the person reading the page.
   function chooseTier(forced) {
     if (userWantsSolid()) return "solid";
-    return TIERS.includes(forced) ? forced : detectTier();
+    const best = detectTier();
+    // WebKit accepts backdrop-filter: url() and then paints nothing, not even
+    // a blur, so refract can't be forced on an engine that doesn't draw it.
+    if (forced === "refract") return best;
+    return TIERS.includes(forced) ? forced : best;
   }
 
   /* ------------------------------------------------------------------ *

@@ -77,6 +77,8 @@ a { color: inherit; text-underline-offset: .18em; }
 .lead { max-width: 46ch; margin-top: 20px; font-size: clamp(1.1rem, 1.7vw, 1.35rem); line-height: 1.4; font-weight: 500; text-wrap: pretty; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .badge { margin-top: 22px; font-weight: 600; min-height: 1.55em; }
+/* Room for two lines, because the tier text can wrap once it is filled in. */
+@media (max-width: 700px) { .badge { min-height: 3.1em; } }
 .button { display: inline-block; padding: 13px 22px; border: 2px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--ground); font: 600 1rem/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .button:active { transform: scale(.97); }
 .button:hover { text-decoration: underline; }
@@ -113,6 +115,8 @@ fieldset.field { display: block; }
 .field input[type="range"] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--accent); }
 .field.pair { grid-template-columns: 1fr 1fr; }
 select, input[type="text"] { width: 100%; margin-top: 4px; padding: 10px 12px; border: 2px solid transparent; border-radius: 12px; background: var(--field); color: inherit; font: 500 1rem/1.3 var(--sans); }
+select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-position: right 19px center, right 13px center; background-size: 6px 6px; background-repeat: no-repeat; }
+.field:not(.pair):has(:disabled), .pair > :has(:disabled) { opacity: .5; }
 .controls .button { justify-self: start; }
 .codes { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 28px; }
 .code { min-width: 0; background: var(--field); border-radius: 20px; padding: 14px 16px 18px 20px; }

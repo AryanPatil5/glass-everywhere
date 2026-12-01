@@ -72,7 +72,7 @@ Each element gets one tier, chosen automatically and written to `data-glass-tier
 | `tint` | No `backdrop-filter` | Translucent fill |
 | `solid` | Reduced transparency, increased contrast or forced colors | Opaque surface with a border |
 
-A person's settings always win over a forced tier. Safari showing `frost` is correct, not a bug to fix.
+A person's settings always win over a forced tier, and forcing `refract` outside Chromium gives the best tier that browser has. Safari showing `frost` is correct, not a bug to fix.
 
 ## Port (native)
 

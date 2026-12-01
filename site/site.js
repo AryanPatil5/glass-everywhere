@@ -2,7 +2,8 @@ import { checkContrast, formatRatio, parseColor } from "./glass/contrast-core.mj
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-const { apply, watch } = window.GlassEverywhere;
+const { GlassEverywhere } = window;
+const { apply, watch } = GlassEverywhere;
 
 /* ---------- glass ---------- */
 
@@ -55,8 +56,15 @@ $("#tier-switch").addEventListener("click", (event) => {
   chosen = button.dataset.tier;
   glass(hero, { ...HERO, tier: chosen });
   showTier();
-  if (hero.dataset.glassTier !== chosen)
-    $("#tier-note").textContent = "Your device asks for reduced transparency, more contrast or forced colors, so this page stays solid.";
+  const got = hero.dataset.glassTier;
+  const note = $("#tier-note");
+  note.dataset.usual ??= note.textContent;
+  note.textContent =
+    got === chosen
+      ? note.dataset.usual
+      : got === "solid"
+        ? "Your device asks for reduced transparency, more contrast or forced colors, so this page stays solid."
+        : `This browser can't paint refraction behind an element, so it keeps ${got}. Open the page in Chrome, Edge or Brave on a computer to see the glass bend.`;
 });
 
 /* ---------- playground ---------- */
@@ -64,27 +72,48 @@ $("#tier-switch").addEventListener("click", (event) => {
 const stage = $("#stage");
 const form = $("#controls");
 const START = {
-  lens: { variant: "clear", profile: "circle", bezel: 40, thickness: 100, ior: 1.5, blur: 0.4, saturation: 1.6, specular: 0.6, lightAngle: -60, radius: 75 },
-  card: { variant: "regular", profile: "squircle", bezel: 24, thickness: 60, ior: 1.5, blur: 6, saturation: 1.6, specular: 0.6, lightAngle: -60, radius: 32 },
+  lens: { variant: "clear", profile: "circle", bezel: 40, thickness: 100, ior: 1.5, blur: 0.4, frostBlur: 3, saturation: 1.6, specular: 0.6, lightAngle: -60, radius: 75 },
+  card: { variant: "regular", profile: "squircle", bezel: 24, thickness: 60, ior: 1.5, blur: 6, frostBlur: 14, saturation: 1.6, specular: 0.6, lightAngle: -60, radius: 32 },
 };
 const pieces = { lens: $("#lens"), card: $("#card") };
 const state = structuredClone(START);
 const NUMBERS = ["bezel", "thickness", "ior", "blur", "saturation", "specular", "lightAngle", "radius"];
 const target = () => form.elements.target.value;
 
+// Refract reads its blur from an option. Frost reads --glass-blur, and the
+// lens shape has nothing to act on there.
+const REFRACT_ONLY = ["profile", "bezel", "thickness", "ior", "specular", "lightAngle"];
+const tierOf = (name) => pieces[name].dataset.glassTier || GlassEverywhere.detectTier();
+const blurKey = (name) => (tierOf(name) === "refract" ? "blur" : "frostBlur");
+const usualBlur = (variant, key) => (key === "blur" ? (variant === "clear" ? 0.4 : 6) : variant === "clear" ? 3 : 14);
+
+function showLimits() {
+  const tier = tierOf(target());
+  const off = tier === "refract" ? [] : tier === "frost" ? REFRACT_ONLY : [...REFRACT_ONLY, "blur", "saturation"];
+  for (const n of [...REFRACT_ONLY, "blur", "saturation"]) form.elements[n].disabled = off.includes(n);
+  const note = $("#control-note");
+  note.hidden = !off.length;
+  note.textContent = `You're seeing ${tier} here, so the faded controls have nothing to bend. Open the page in Chrome, Edge or Brave on a computer to use them.`;
+}
+
 function applyPiece(name) {
-  const { radius, ...options } = state[name];
-  pieces[name].style.setProperty("--glass-radius", radius + "px");
+  const { radius, frostBlur, ...options } = state[name];
+  const { style } = pieces[name];
+  style.setProperty("--glass-radius", radius + "px");
+  style.setProperty("--glass-blur", frostBlur + "px");
+  style.setProperty("--glass-saturate", options.saturation);
   glass(pieces[name], options);
+  if (name === target()) showControls();
 }
 
 function showControls() {
   const s = state[target()];
   form.elements.variant.value = s.variant;
   form.elements.profile.value = s.profile;
-  for (const n of NUMBERS) form.elements[n].value = s[n];
+  for (const n of NUMBERS) form.elements[n].value = s[n === "blur" ? blurKey(target()) : n];
   showNumbers();
   showCode();
+  showLimits();
 }
 
 function showNumbers() {
@@ -94,13 +123,15 @@ function showNumbers() {
 // Only what differs from the defaults, so the copied code stays short.
 function showCode() {
   const name = target();
-  const { radius, ...s } = state[name];
+  const { radius, frostBlur, ...s } = state[name];
   const { defaults } = window.GlassEverywhere;
-  const changed = Object.entries(s).filter(([k, v]) => (k === "blur" ? v !== (s.variant === "clear" ? 0.4 : 6) : v !== defaults[k]));
+  const changed = Object.entries(s).filter(([k, v]) => v !== (k === "blur" ? usualBlur(s.variant, k) : defaults[k]));
   const body = name === "card" ? "Your text" : "";
   const size = name === "card" ? "padding: 32px 36px" : "width: 230px; height: 150px";
+  const frost = frostBlur === usualBlur(s.variant, "frostBlur") ? "" : `\n            --glass-blur: ${frostBlur}px;`;
+  const saturate = s.saturation === defaults.saturation ? "" : `\n            --glass-saturate: ${s.saturation};`;
   $("#code-html").textContent =
-    `<link rel="stylesheet" href="glass/glass.css">\n<div class="glass" id="${name}"\n     style="--glass-radius: ${radius}px;\n            ${size}">${body}</div>\n<script src="glass/glass.js"></` + "script>";
+    `<link rel="stylesheet" href="glass/glass.css">\n<div class="glass" id="${name}"\n     style="--glass-radius: ${radius}px;${frost}${saturate}\n            ${size}">${body}</div>\n<script src="glass/glass.js"></` + "script>";
   const options = changed.map(([k, v]) => `  ${k}: ${JSON.stringify(v)},\n`).join("");
   $("#code-js").textContent =
     `const el = document.getElementById("${name}");\nconst handle = GlassEverywhere.apply(el${options ? `, {\n${options}}` : ""});\nGlassEverywhere.watch([handle], null);`;
@@ -109,12 +140,13 @@ function showCode() {
 function readControls() {
   const s = state[target()];
   s.profile = form.elements.profile.value;
-  for (const n of NUMBERS) s[n] = Number(form.elements[n].value);
+  for (const n of NUMBERS) s[n === "blur" ? blurKey(target()) : n] = Number(form.elements[n].value);
   const variant = form.elements.variant.value;
   if (variant !== s.variant) {
     s.variant = variant;
-    s.blur = variant === "clear" ? 0.4 : 6;
-    form.elements.blur.value = s.blur;
+    s.blur = usualBlur(variant, "blur");
+    s.frostBlur = usualBlur(variant, "frostBlur");
+    form.elements.blur.value = s[blurKey(target())];
   }
   showNumbers();
   showCode();
@@ -189,6 +221,7 @@ for (const [name, el] of Object.entries(pieces)) {
 
 showControls();
 whenNear(stage, () => Object.keys(pieces).forEach(applyPiece));
+for (const el of Object.values(pieces)) new MutationObserver(showLimits).observe(el, { attributes: true, attributeFilter: ["data-glass-tier"] });
 
 /* ---------- copy buttons ---------- */
 
