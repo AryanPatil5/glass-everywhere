@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Scripts on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax
+        run: npm run syntax
+      - name: Generated files are current
+        run: npm run check
+      - name: The repo passes its own audit
+        run: npm run audit
+      - name: Physics, contrast, audit, skill, package and CLI tests
+        run: npm run test:node
+
+  full:
+    name: Full tests in Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: All tests, including React, the site and the packed tarball
+        run: npm test
+      - name: Package contents
+        run: npm pack --dry-run
+      - name: The skills CLI finds exactly one skill
+        run: npx -y skills add ./ --list | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tee skills.txt && grep -q "Found 1 skill" skills.txt
+        env:
+          DISABLE_TELEMETRY: "1"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: test-results
+          if-no-files-found: ignore

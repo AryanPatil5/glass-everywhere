@@ -61,6 +61,8 @@
     "site": "node tools/build-site.mjs",
     "og": "node tools/build-site.mjs && node tools/build-og.mjs",
     "check": "node tools/build.mjs --check",
+    "syntax": "node tools/check-syntax.mjs",
+    "test:node": "node --test test/physics.test.mjs test/contrast.test.mjs test/audit.test.mjs test/skill.test.mjs test/package.test.mjs test/cli.test.mjs",
     "test": "node --test test/*.test.mjs",
     "audit": "node skills/glass-everywhere/scripts/audit.mjs . --strict",
     "prepack": "npm run check"
