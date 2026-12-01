@@ -214,6 +214,21 @@ test("CDN paths, sample output and rule list match the real thing", async () => 
   await done(page);
 });
 
+test("meta tags are complete and og.png is 1200x630", async () => {
+  const page = await open();
+  const meta = await page.$$eval("meta[name], meta[property]", (m) => Object.fromEntries(m.map((e) => [e.getAttribute("name") || e.getAttribute("property"), e.content])));
+  const home = "https://aryanpatil5.github.io/glass-everywhere/";
+  for (const k of ["description", "theme-color", "og:title", "og:description", "og:type", "og:image:alt", "twitter:title", "twitter:description"]) assert.ok(meta[k], k);
+  assert.equal(await page.getAttribute("link[rel=canonical]", "href"), home);
+  assert.equal(meta["og:url"], home);
+  assert.equal(meta["og:image"], home + "og.png");
+  assert.equal(meta["twitter:image"], home + "og.png");
+  assert.equal(meta["twitter:card"], "summary_large_image");
+  const png = readFileSync(root + "_site/og.png");
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  await done(page);
+});
+
 test("labels, headings, no horizontal scroll, no layout shift", async () => {
   for (const width of [1280, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });

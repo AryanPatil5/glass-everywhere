@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Social image</title>
+<link rel="stylesheet" href="/_site/glass/glass.css">
+<link rel="stylesheet" href="/_site/site.css">
+<style>
+  :root { color-scheme: light; }
+  body { width: 1200px; height: 630px; overflow: hidden; position: relative; }
+  .chart { grid-template-columns: repeat(8, 150px); }
+  .og { --glass-radius: 52px; position: absolute; left: 60px; top: 75px; width: 840px; height: 480px; padding: 62px 64px; }
+  h1 { font-size: 90px; line-height: 1; }
+  .og .lead { font-size: 33px; line-height: 1.35; max-width: 27em; margin-top: 30px; font-weight: 550; }
+  .og .name { display: flex; align-items: center; gap: 16px; margin-top: 34px; font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+  .orb { --glass-radius: 110px; position: absolute; left: 940px; top: 335px; width: 220px; height: 220px; }
+</style>
+<div class="chart"></div>
+<div class="og glass" id="panel">
+  <h1>Liquid glass that works everywhere</h1>
+  <p class="lead">Build, port and audit it on every browser and five native stacks.</p>
+  <p class="name"><img src="/_site/favicon.svg" alt="" width="52" height="52">glass-everywhere</p>
+</div>
+<div class="orb glass" id="orb"></div>
+<script src="/_site/glass/glass.js"></script>
+<script>
+  document.querySelector(".chart").append(...Array.from({ length: 40 }, () => document.createElement("i")));
+  GlassEverywhere.apply(document.getElementById("panel"), { bezel: 44, thickness: 90 });
+  GlassEverywhere.apply(document.getElementById("orb"), { variant: "clear", profile: "circle", bezel: 60, thickness: 90 });
+</script>
+</html>
