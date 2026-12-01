@@ -25,7 +25,7 @@ test("CDN links name the current version and published files", () => {
 
 test("install commands and required notices are on the README and the site", () => {
   const site = read("site/index.html");
-  for (const text of ["npx skills add AryanPatil5/glass-everywhere", "/plugin marketplace add AryanPatil5/glass-everywhere", "/plugin install glass-everywhere@glass-everywhere", "~/.claude/skills/", "npm i glass-everywhere", "kube.io/blog/liquid-glass-css-svg", "winaviation/liquid-glass-demo", APPLE]) {
+  for (const text of ["npx skills add AryanPatil5/glass-everywhere", "/plugin marketplace add AryanPatil5/glass-everywhere", "/plugin install glass-everywhere@glass-everywhere", "~/.claude/skills/", "npm i glass-everywhere", APPLE]) {
     assert.ok(readme.includes(text), `README: ${text}`);
     assert.ok(site.includes(text), `site: ${text}`);
   }

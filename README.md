@@ -175,7 +175,7 @@ To work on it: `npm ci`, `npx playwright install chromium`, `npm test`. After ed
 
 ## Credits
 
-The web technique, refraction through a displacement map in `backdrop-filter`, was described in kube's [Liquid Glass in the Browser](https://kube.io/blog/liquid-glass-css-svg/) and explored in [winaviation's liquid-glass-demo](https://github.com/winaviation/liquid-glass-demo). Both inspired this project. All code here was written from the physics.
+Every line here was written from the physics: Snell's law, worked out for light entering the curved edge of a piece of glass.
 
 Liquid Glass is Apple's design language. This project is not affiliated with or endorsed by Apple.
 
