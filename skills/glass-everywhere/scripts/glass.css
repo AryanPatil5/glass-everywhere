@@ -7,7 +7,7 @@
   --glass-radius: 24px;
   --glass-blur: 14px;
   --glass-saturate: 1.6;
-  --glass-fill: rgb(255 255 255 / .5);
+  --glass-fill: rgb(255 255 255 / .55);
   --glass-fill-tint: rgb(255 255 255 / .84);
   --glass-fill-solid: #fff;
   --glass-edge: rgb(255 255 255 / .75);
@@ -18,7 +18,7 @@
 
 @media (prefers-color-scheme: dark) {
   :where(:root, :host) {
-    --glass-fill: rgb(20 20 24 / .62);
+    --glass-fill: rgb(20 20 24 / .66);
     --glass-fill-tint: rgb(20 20 24 / .86);
     --glass-fill-solid: #1b1b20;
     --glass-edge: rgb(255 255 255 / .38);

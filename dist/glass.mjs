@@ -213,7 +213,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     maxPixels: 1.5e6,
   });
   // Blur in px for the refract tier. Frost uses --glass-blur from glass.css.
-  const VARIANT_BLUR = { regular: 3, clear: 0.4 };
+  const VARIANT_BLUR = { regular: 6, clear: 0.4 };
 
   const hasDOM = () => typeof window !== "undefined" && typeof document !== "undefined";
   const matches = (query) => {

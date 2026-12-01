@@ -58,6 +58,7 @@
   ],
   "scripts": {
     "build": "node tools/build.mjs",
+    "site": "node tools/build-site.mjs",
     "check": "node tools/build.mjs --check",
     "test": "node --test test/*.test.mjs",
     "audit": "node skills/glass-everywhere/scripts/audit.mjs . --strict",

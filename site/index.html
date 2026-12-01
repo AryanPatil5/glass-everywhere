@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>glass-everywhere: liquid glass for every browser and stack</title>
+  <meta name="description" content="Apple-style liquid glass for every browser and every stack, plus an audit that checks people can still read it.">
+  <link rel="canonical" href="https://aryanpatil5.github.io/glass-everywhere/">
+  <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101116" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="glass/glass.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar glass" id="bar">
+    <a class="logo" href="#top"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#1f4bff"/><path d="M4 22C12 22 10 10 18 10s6 12 14 12v6H4z" fill="#ffc21a"/><rect x="2" y="2" width="28" height="28" rx="8" fill="none" stroke="#fff" stroke-width="2.5"/></svg><span>glass-everywhere</span></a>
+    <nav aria-label="Main">
+      <a href="#playground">Playground</a>
+      <a href="#platforms">Platforms</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/AryanPatil5/glass-everywhere">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="chart" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="hero-panel glass" id="hero-glass">
+        <h1 id="hero-title">Liquid glass that works everywhere</h1>
+        <p class="lead">An agent skill and npm package that builds, ports and audits liquid glass on every browser and five native stacks.</p>
+        <p class="actions">
+          <a class="button" href="#install">Install it</a>
+          <a class="button quiet" href="#playground">Try the playground</a>
+        </p>
+        <p class="badge" id="badge" role="status">You're seeing: frost</p>
+      </div>
+    </section>
+
+    <section class="tiers wrap" aria-labelledby="tiers-title">
+      <div>
+        <h2 id="tiers-title">One glass, four tiers</h2>
+        <p>Each element gets the best tier its browser and its reader allow. Switch the glass above to see what other people get.</p>
+      </div>
+      <div>
+        <div class="segments" role="group" aria-label="Hero glass tier" id="tier-switch">
+          <button type="button" data-tier="refract" aria-pressed="false">refract</button>
+          <button type="button" data-tier="frost" aria-pressed="false">frost</button>
+          <button type="button" data-tier="tint" aria-pressed="false">tint</button>
+          <button type="button" data-tier="solid" aria-pressed="false">solid</button>
+        </div>
+        <p class="note" id="tier-note">Refract only truly renders in Chromium. Safari and Firefox don't paint SVG filters behind an element, so they get frost.</p>
+      </div>
+    </section>
+
+    <section class="play wrap" id="playground" aria-labelledby="play-title">
+      <h2 id="play-title">Playground</h2>
+      <p class="intro">Drag the glass, or focus it and use the arrow keys. Change the controls and copy the code that matches.</p>
+      <div class="bench">
+        <div class="stage" id="stage">
+          <div class="chart" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="piece card glass" id="card" data-piece="card" tabindex="0" role="group" aria-label="Regular glass card. Move with the arrow keys.">
+            <strong>Regular glass</strong>
+            <span>Frosted, and filled enough to carry text.</span>
+          </div>
+          <div class="piece lens glass" id="lens" data-piece="lens" data-glass-variant="clear" tabindex="0" role="group" aria-label="Clear glass lens. Move with the arrow keys."></div>
+        </div>
+        <form class="controls" id="controls" aria-label="Glass controls">
+          <fieldset class="field">
+            <legend>Editing</legend>
+            <div class="segments">
+              <label><input type="radio" name="target" value="lens" checked><span>Lens</span></label>
+              <label><input type="radio" name="target" value="card"><span>Card</span></label>
+            </div>
+          </fieldset>
+          <div class="field pair">
+            <div><label for="c-variant">Variant</label>
+              <select id="c-variant" name="variant"><option>regular</option><option selected>clear</option></select></div>
+            <div><label for="c-profile">Profile</label>
+              <select id="c-profile" name="profile"><option>squircle</option><option selected>circle</option><option>lip</option></select></div>
+          </div>
+          <div class="field">
+            <label for="c-bezel">Bezel</label>
+            <output id="o-bezel" for="c-bezel">40px</output>
+            <input type="range" id="c-bezel" name="bezel" min="4" max="70" step="1" value="40" data-unit="px">
+          </div>
+          <div class="field">
+            <label for="c-thickness">Thickness</label>
+            <output id="o-thickness" for="c-thickness">100px</output>
+            <input type="range" id="c-thickness" name="thickness" min="0" max="160" step="5" value="100" data-unit="px">
+          </div>
+          <div class="field">
+            <label for="c-ior">Index of refraction</label>
+            <output id="o-ior" for="c-ior">1.5</output>
+            <input type="range" id="c-ior" name="ior" min="1" max="2.4" step="0.05" value="1.5" data-unit="">
+          </div>
+          <div class="field">
+            <label for="c-blur">Blur</label>
+            <output id="o-blur" for="c-blur">0.4px</output>
+            <input type="range" id="c-blur" name="blur" min="0" max="16" step="0.2" value="0.4" data-unit="px">
+          </div>
+          <div class="field">
+            <label for="c-saturation">Saturation</label>
+            <output id="o-saturation" for="c-saturation">1.6</output>
+            <input type="range" id="c-saturation" name="saturation" min="0" max="3" step="0.1" value="1.6" data-unit="">
+          </div>
+          <div class="field">
+            <label for="c-specular">Rim light</label>
+            <output id="o-specular" for="c-specular">0.6</output>
+            <input type="range" id="c-specular" name="specular" min="0" max="1" step="0.05" value="0.6" data-unit="">
+          </div>
+          <div class="field">
+            <label for="c-lightAngle">Light angle</label>
+            <output id="o-lightAngle" for="c-lightAngle">-60°</output>
+            <input type="range" id="c-lightAngle" name="lightAngle" min="-180" max="180" step="5" value="-60" data-unit="°">
+          </div>
+          <div class="field">
+            <label for="c-radius">Radius</label>
+            <output id="o-radius" for="c-radius">75px</output>
+            <input type="range" id="c-radius" name="radius" min="0" max="110" step="1" value="75" data-unit="px">
+          </div>
+          <button type="reset" class="button quiet">Reset</button>
+        </form>
+      </div>
+      <div class="codes">
+        <figure class="code">
+          <figcaption>HTML <button type="button" class="copy" data-copy="code-html">Copy</button></figcaption>
+          <pre tabindex="0" aria-label="HTML code"><code id="code-html"></code></pre>
+        </figure>
+        <figure class="code">
+          <figcaption>JavaScript <button type="button" class="copy" data-copy="code-js">Copy</button></figcaption>
+          <pre tabindex="0" aria-label="JavaScript code"><code id="code-js"></code></pre>
+        </figure>
+      </div>
+    </section>
+    <!-- sections 5-10 -->
+  </main>
+
+  <p class="sr" role="status" id="copied"></p>
+  <script src="glass/glass.js"></script>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

@@ -170,7 +170,7 @@ class FrostedPanel extends StatelessWidget {
         enabled: !solid,
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: ColoredBox(
-          color: solid ? fill : fill.withValues(alpha: dark ? .62 : .5),
+          color: solid ? fill : fill.withValues(alpha: dark ? .66 : .55),
           child: child,
         ),
       ),
@@ -210,7 +210,7 @@ Box(Modifier.fillMaxSize()) {
                     blur(4.dp.toPx())
                     lens(16.dp.toPx(), 32.dp.toPx())
                 },
-                onDrawSurface = { drawRect(Color.White.copy(alpha = .5f)) },
+                onDrawSurface = { drawRect(Color.White.copy(alpha = .55f)) },
             )
             .height(64.dp)
             .fillMaxWidth()

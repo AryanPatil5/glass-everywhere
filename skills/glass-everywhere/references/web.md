@@ -26,7 +26,7 @@ Pass options to `apply`, `auto` or `<Glass options>`, or set attributes on an el
 | `thickness` | `data-glass-thickness` | `60` | Glass depth in px. More depth bends more. Scales down when the bezel is clamped |
 | `ior` | `data-glass-ior` | `1.5` | Index of refraction. 1 bends nothing |
 | `profile` | `data-glass-profile` | `squircle` | `squircle`, `circle` or `lip` |
-| `blur` | `data-glass-blur` | `3` regular, `0.4` clear | Blur in px for the refract tier. Frost uses `--glass-blur` |
+| `blur` | `data-glass-blur` | `6` regular, `0.4` clear | Blur in px for the refract tier. Frost uses `--glass-blur` |
 | `saturation` | `data-glass-saturation` | `1.6` | Color boost for the refract tier. Frost uses `--glass-saturate` |
 | `specular` | `data-glass-specular` | `0.6` | Rim light strength, 0 to 1 |
 | `lightAngle` | `data-glass-light-angle` | `-60` | Where the light comes from, in degrees. 0 is right, -90 is top |

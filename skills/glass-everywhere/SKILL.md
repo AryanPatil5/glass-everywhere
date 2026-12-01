@@ -105,7 +105,7 @@ Code for each is in `references/platforms.md`.
 2. Check every text style that sits on glass, with the darkest and brightest background it can meet:
 
    ```sh
-   node scripts/contrast.mjs --fg "#0b0b0f" --fill "rgb(255 255 255 / .5)" --bg "white,black,#0a84ff"
+   node scripts/contrast.mjs --fg "#0b0b0f" --fill "rgb(255 255 255 / .55)" --bg "white,black,#0a84ff"
    # or: npx glass-everywhere contrast ...
    ```
 
