@@ -3,3 +3,4 @@ _site/
 *.tgz
 .DS_Store
 test-results/
+launch-assets/

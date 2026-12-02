@@ -1,7 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { serve } from "./tools/serve.mjs";
 
 // The copy engine is what Safari uses. Forcing it in Chromium lets it be compared with native refraction.
@@ -129,4 +129,40 @@ test("destroy restores the element, and user settings remove the copy", async ()
   assert.equal(await page.locator("[data-glass-copy]").count(), 0);
   assert.equal(await page.getAttribute("#one", "data-glass-engine"), null);
   await done(page);
+});
+
+test("real WebKit draws a bending copy", async () => {
+  const wk = await webkit.launch();
+  const render = async (b, options) => {
+    const page = await b.newPage({ viewport: { width: 800, height: 600 } });
+    await page.goto(server.url + "/test/pages/copy.html");
+    await page.evaluate((o) => {
+      document.querySelector(".back").style.background = getComputedStyle(document.querySelector(".scene")).background;
+      document.querySelector("#one").textContent = "";
+      document.querySelectorAll("#back input, #back span").forEach((n) => n.remove());
+      GlassEverywhere.apply(document.getElementById("one"), o);
+    }, options);
+    await page.waitForTimeout(600);
+    const png = await page.screenshot({ clip: { x: 160, y: 120, width: 320, height: 200 } });
+    await page.close();
+    return png.toString("base64");
+  };
+  const lens = { variant: "clear", profile: "circle", bezel: 50, thickness: 90 };
+  const native = await render(browser, lens);
+  const copy = await render(wk, { ...lens, source: "#back" });
+  const flat = await render(wk, { ...lens, tier: "frost" });
+  await wk.close();
+  if (process.env.SAVE_SHOTS) for (const [n, b] of [["native", native], ["copy", copy], ["flat", flat]]) (await import("node:fs")).writeFileSync(`${root}test-results/wk-${n}.png`, Buffer.from(b, "base64"));
+  const page = await browser.newPage();
+  const [toNative, toFlat] = await page.evaluate(async ([a, b, c]) => {
+    const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const k = document.createElement("canvas"); k.width = i.width; k.height = i.height; const x = k.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, k.width, k.height).data; };
+    const [p, q, r] = [await px(a), await px(b), await px(c)];
+    const diff = (u, v) => { let s = 0; for (let i = 0; i < u.length; i++) s += Math.abs(u[i] - v[i]); return s / u.length; };
+    return [diff(p, q), diff(r, q)];
+  }, [native, copy, flat]);
+  await page.close();
+  // WebKit's feDisplacementMap is weaker than Chromium's, so this only checks
+  // that the copy is drawn, lined up, and really bends (unlike frost).
+  assert.ok(toFlat > 6, `WebKit copy looks like frost: ${toFlat.toFixed(2)} of 255 from it`);
+  assert.ok(toNative < 45, `WebKit copy is far from native: ${toNative.toFixed(2)} of 255`);
 });

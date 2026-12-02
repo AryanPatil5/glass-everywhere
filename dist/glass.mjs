@@ -363,7 +363,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     return hit;
   }
 
-  function buildFilter(el, width, height, o) {
+  function buildFilter(el, width, height, o, onCopy) {
     const maps = mapsFor({
       width,
       height,
@@ -375,17 +375,20 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
       specular: o.specular,
       lightAngle: o.lightAngle,
     });
-    const box = { x: 0, y: 0, width, height };
+    // backdrop-filter measures user space from the element. On an element's
+    // own content (the copy engine), WebKit 27 measures it from elsewhere, so
+    // there the region is the element's own box and images fill it.
+    const box = onCopy ? {} : { x: 0, y: 0, width, height };
+    const region = onCopy ? { filterUnits: "objectBoundingBox", x: 0, y: 0, width: 1, height: 1 } : Object.assign({ filterUnits: "userSpaceOnUse" }, box);
     const filter = node(
       "filter",
       Object.assign(
         {
           id: "glass-everywhere-" + ++filterCount,
-          filterUnits: "userSpaceOnUse",
           primitiveUnits: "userSpaceOnUse",
           "color-interpolation-filters": "sRGB",
         },
-        box
+        region
       )
     );
     const image = (href, result) =>
@@ -506,12 +509,18 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     box.style.inset = `${-el.clientTop}px ${-el.clientLeft}px`;
     refresh();
 
-    // Swapping a copy inside an observer callback can leave WebKit's layer tree
-    // stale, with the new copy laid out but never painted. Appending it again
-    // after that frame makes WebKit look again, with no visible change.
-    let settle = requestAnimationFrame(() => {
-      settle = requestAnimationFrame(() => el.append(box));
-    });
+    // Swapping a copy or its filter inside an observer callback can leave
+    // WebKit's layer tree stale: the change is laid out but never painted, so
+    // the old filter keeps showing. Appending the box again after that frame
+    // makes WebKit look again, with no visible change.
+    let settle = 0;
+    const repaint = () => {
+      cancelAnimationFrame(settle);
+      settle = requestAnimationFrame(() => {
+        settle = requestAnimationFrame(() => el.append(box));
+      });
+    };
+    repaint();
 
     const copy = { align };
     const seen = new IntersectionObserver((entries) => {
@@ -529,7 +538,10 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     changed.observe(source, { subtree: true, childList: true, attributes: true, characterData: true });
 
     return {
-      setFilter: (value) => (lens.style.filter = value),
+      setFilter(value) {
+        lens.style.filter = value;
+        repaint();
+      },
       remove() {
         seen.disconnect();
         sized.disconnect();
@@ -599,7 +611,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
         return setTier("frost");
       }
       setTier("refract");
-      const next = buildFilter(el, w, h, o);
+      const next = buildFilter(el, w, h, o, !!source);
       filterHost(el).appendChild(next);
       const old = filter;
       filter = next;

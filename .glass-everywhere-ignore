@@ -4,3 +4,5 @@ test/fixtures
 test/audit.test.mjs
 # Assembled site, built from files that are already scanned.
 _site
+# Local launch material, not part of the project.
+launch-assets

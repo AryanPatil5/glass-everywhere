@@ -6,6 +6,8 @@
   --quiet: #474b57;
   --accent: #1f4bff;
   --on-accent: #fff;
+  --pass: #06733f;
+  --fail: #b42318;
   --blue: #1f4bff;
   --red: #ff4b2b;
   --sun: #ffc21a;
@@ -22,6 +24,8 @@
     --quiet: #b6bac6;
     --accent: #9db0ff;
     --on-accent: #0b0b0f;
+    --pass: #4ade80;
+    --fail: #ff8a7a;
   }
 }
 @media (max-width: 700px) { :root { --edge: 16px; } }
@@ -142,6 +146,8 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px; backgr
 .results li > span:nth-child(2) { align-self: end; text-align: right; font-size: .95rem; overflow-wrap: anywhere; }
 .results strong { align-self: start; text-align: right; font-variant-numeric: tabular-nums; }
 .verdict { margin-top: 18px; font-weight: 600; min-height: 3.1em; }
+.results .pass, .verdict[data-state="pass"] { color: var(--pass); }
+.results .fail, .verdict[data-state="fail"] { color: var(--fail); }
 
 /* Platforms */
 .platforms { padding-top: 160px; }

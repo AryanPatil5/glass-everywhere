@@ -269,6 +269,7 @@ function check() {
     result = checkContrast({ fg, fill: `rgb(${r} ${g} ${b} / ${alpha})`, backgrounds: bg });
   } catch (error) {
     rows.replaceChildren();
+    delete verdict.dataset.state;
     verdict.textContent = error.message;
     return;
   }
@@ -284,6 +285,7 @@ function check() {
       name.textContent = "over " + row.background;
       const score = document.createElement("strong");
       score.textContent = `${formatRatio(row.ratio)}:1 ${row.pass ? "PASS" : "FAIL"}`;
+      score.className = row.pass ? "pass" : "fail";
       li.append(sample, name, score);
       return li;
     })
@@ -292,6 +294,7 @@ function check() {
     result.minOpacity === null
       ? "No opacity of this fill passes over every background."
       : `Minimum fill opacity that passes: ${result.minOpacity}.`;
+  verdict.dataset.state = result.pass ? "pass" : "fail";
   verdict.textContent = `${result.pass ? "PASS" : "FAIL"}. Worst case ${formatRatio(result.worst.ratio)}:1 over ${result.worst.background} (AA needs ${result.target}:1). ${minimum}`;
 }
 checker.addEventListener("input", check);

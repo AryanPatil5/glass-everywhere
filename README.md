@@ -10,7 +10,7 @@
 
 **[Try the live playground](https://aryanpatil5.github.io/glass-everywhere/)**
 
-[![Dragging a glass lens over a colorful test chart, switching tiers, then running the audit](docs/demo.gif)](https://aryanpatil5.github.io/glass-everywhere/#playground)
+[![Dragging a glass lens over a colorful test chart, then switching the hero between refract, frost and solid](docs/demo.gif)](https://aryanpatil5.github.io/glass-everywhere/#playground)
 
 ## Why this exists
 

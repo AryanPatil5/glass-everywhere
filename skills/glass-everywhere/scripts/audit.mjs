@@ -221,7 +221,9 @@ export function audit(dir) {
             "backdrop-filter: url() only renders in Chromium, and this rule has no fallback, so Safari and Firefox show no glass.",
             "Put a blur() backdrop-filter in this rule and switch to url() only for Chromium, or let glass.js pick the tier.");
       }
-      if (blursIn(d.value).some((px) => px > MAX_BLUR_PX))
+      // A prefixed and an unprefixed copy of one blur are one problem.
+      const firstInBlock = siblings.find((o) => blursIn(o.value).some((px) => px > MAX_BLUR_PX)) === d;
+      if (firstInBlock && blursIn(d.value).some((px) => px > MAX_BLUR_PX))
         report("warn", "perf/large-blur", file, d,
           `Backdrop blur above ${MAX_BLUR_PX}px is expensive, and costs more on every frame that scrolls behind it.`,
           "Use 8-24px. Raise the fill opacity if text still needs more separation.");

@@ -199,6 +199,8 @@ test("contrast checker shows correct results", async () => {
   assert.match(await verdict(), /^PASS\. Worst case 5\.86:1 over black .*Minimum fill opacity that passes: 0\.48\.$/);
   await page.fill("#k-alpha", "0.2");
   assert.match(await verdict(), /^FAIL/);
+  assert.equal(await page.getAttribute("#k-verdict", "data-state"), "fail");
+  assert.equal(await page.$eval("#k-rows li:nth-child(2) strong", (e) => e.className), "fail");
   assert.match((await rows())[1], /FAIL$/);
   await page.fill("#k-fg", "#888");
   await page.fill("#k-fill", "rgb(128, 128, 128)");

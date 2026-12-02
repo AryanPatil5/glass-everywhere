@@ -52,6 +52,7 @@ test("every rule fires on the bad fixtures at the right place", () => {
   }
   assert.deepEqual([...new Set(findings.map((f) => f.rule))].sort(), Object.keys(EXPECTED).sort());
   assert.equal(findings.filter((f) => f.rule === "compat/svg-backdrop-only").length, 1);
+  assert.equal(findings.filter((f) => f.rule === "perf/large-blur").length, 1, "a prefixed pair is one finding");
 });
 
 test("good fixtures are completely clean", () => {
