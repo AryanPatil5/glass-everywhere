@@ -50,7 +50,7 @@ test("?tier=frost: frost everywhere, no filters", async () => {
   const page = await open("?tier=frost");
   await nearPlayground(page);
   for (const id of ["#bar", "#hero-glass", "#lens", "#card"]) assert.equal(await tier(page, id), "frost");
-  assert.equal(await page.textContent("#badge"), "You're seeing: frost (Safari/Firefox)");
+  assert.equal(await page.textContent("#badge"), "You're seeing: frost (this browser)");
   assert.equal(await filters(page), 0);
   await done(page);
 });
@@ -169,6 +169,25 @@ test("a browser without refraction keeps frost, says so, and fades controls that
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#lens")).backdropFilter.includes("blur(9px)"));
   assert.match(await page.textContent("#code-html"), /--glass-blur: 9px/);
   await done(page);
+});
+
+test("the badge names the real engine, including Chrome on iOS", async () => {
+  const as = async (ua, vendor) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript(([ua, vendor]) => {
+      Object.defineProperty(navigator, "userAgentData", { value: undefined });
+      Object.defineProperty(navigator, "userAgent", { value: ua });
+      Object.defineProperty(navigator, "vendor", { value: vendor });
+    }, [ua, vendor]);
+    await page.goto(server.url);
+    const text = await page.textContent("#badge");
+    await page.close();
+    return text;
+  };
+  const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  assert.equal(await as(`${ios} CriOS/140.0 Mobile/15E148 Safari/604.1`, "Apple Computer, Inc."), "You're seeing: refract (Chrome on iOS, which uses Safari's engine)");
+  assert.equal(await as(`${ios} Version/26.0 Mobile/15E148 Safari/604.1`, "Apple Computer, Inc."), "You're seeing: refract (Safari on iOS)");
+  assert.equal(await as("Mozilla/5.0 (Macintosh; rv:140.0) Gecko/20100101 Firefox/140.0", ""), "You're seeing: frost (Firefox)");
 });
 
 test("contrast checker shows correct results", async () => {

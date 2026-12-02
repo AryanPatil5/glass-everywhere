@@ -71,6 +71,7 @@ The copy follows movement, scrolling, resizing and changes inside the source, an
 ## Tuning
 
 - **Pills and buttons** (36 to 56px tall): `bezel` 14 to 20, `thickness` 30 to 50. The bezel clamps to half the height, so larger values only change the curve's proportions.
+- **Large hero panels**: the default bezel is only a rim on a wide panel, so the glass reads as frosted. Try `bezel` 100 to 140, `thickness` 200 to 260, `profile: "circle"` and `blur` 3.
 - **Cards and bars**: start from the defaults. Keep padding at least as wide as the bezel so text sits on the flat part.
 - **Lenses**: `variant: "clear"`, `bezel` 30 to 60, `thickness` 80 to 120, `profile: "circle"`. Move with `transform`. No text.
 - **Calmer edges**: lower `thickness` first, then `specular`.

@@ -35,16 +35,26 @@ function whenNear(el, start) {
 /* ---------- hero and tiers ---------- */
 
 const hero = $("#hero-glass");
-const WHO = { refract: "Chromium", frost: "Safari/Firefox", tint: "no backdrop-filter", solid: "reduce transparency on" };
+// Says why this browser got this tier. Every iOS browser runs on Safari's engine.
+function why(tier) {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.vendor.startsWith("Apple") && navigator.maxTouchPoints > 1);
+  const iosApp = (/CriOS/.test(ua) && "Chrome") || (/FxiOS/.test(ua) && "Firefox") || (/EdgiOS/.test(ua) && "Edge");
+  const webkit = iosApp ? `${iosApp} on iOS, which uses Safari's engine` : ios ? "Safari on iOS" : "Safari";
+  if (tier === "refract") return hero.dataset.glassEngine === "copy" ? webkit : "Chromium";
+  if (tier === "frost") return /Firefox\//.test(ua) ? "Firefox" : navigator.vendor.startsWith("Apple") ? webkit : "this browser";
+  if (tier === "tint") return "no backdrop-filter";
+  return "reduce transparency on";
+}
 let chosen;
 
 function showTier() {
   const tier = hero.dataset.glassTier;
-  $("#badge").textContent = `You're seeing: ${tier} (${chosen && chosen === tier ? "chosen below" : hero.dataset.glassEngine === "copy" ? "Safari" : WHO[tier]})`;
+  $("#badge").textContent = `You're seeing: ${tier} (${chosen && chosen === tier ? "chosen below" : why(tier)})`;
   for (const b of $$("#tier-switch button")) b.setAttribute("aria-pressed", String(b.dataset.tier === tier));
 }
 
-const HERO = { bezel: 44, thickness: 80, source: ".hero > .chart" };
+const HERO = { bezel: 130, thickness: 240, profile: "circle", blur: 3, source: ".hero > .chart" };
 glass($("#bar"), { bezel: 18, thickness: 40 });
 glass(hero, HERO);
 showTier();
