@@ -144,7 +144,7 @@ test("playground: pieces move by pointer and keyboard without rebuilding, and st
   await done(page);
 });
 
-test("a browser without refraction keeps frost, says so, and fades controls that can't work", async () => {
+test("Safari refracts the hero and the bar with no source named, and frost fades controls that can't work", async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.problems = [];
   page.on("pageerror", (e) => page.problems.push(String(e)));
@@ -154,11 +154,13 @@ test("a browser without refraction keeps frost, says so, and fades controls that
   });
   await page.goto(server.url);
   await page.click('[data-tier="refract"]');
-  assert.equal(await tier(page, "#hero-glass"), "frost");
-  assert.match(await page.textContent("#badge"), /frost/);
-  assert.match(await page.textContent("#tier-note"), /keeps frost/);
-  await page.click('[data-tier="tint"]');
-  assert.match(await page.textContent("#tier-note"), /^Only Chromium can refract/);
+  for (const id of ["#hero-glass", "#bar"]) {
+    assert.equal(await tier(page, id), "refract", id);
+    assert.equal(await page.getAttribute(id, "data-glass-engine"), "copy", id);
+  }
+  assert.equal(await page.textContent("#badge"), "You're seeing: refract (chosen below)");
+  assert.match(await page.textContent("#tier-note"), /Safari and Firefox bend a live copy/);
+  await page.goto(server.url + "?tier=frost");
   await nearPlayground(page);
   assert.equal(await filters(page), 0);
   for (const id of ["bezel", "thickness", "ior", "specular", "lightAngle", "profile"]) assert.ok(await page.isDisabled("#c-" + id), id);
@@ -187,7 +189,7 @@ test("the badge names the real engine, including Chrome on iOS", async () => {
   const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
   assert.equal(await as(`${ios} CriOS/140.0 Mobile/15E148 Safari/604.1`, "Apple Computer, Inc."), "You're seeing: refract (Chrome on iOS, which uses Safari's engine)");
   assert.equal(await as(`${ios} Version/26.0 Mobile/15E148 Safari/604.1`, "Apple Computer, Inc."), "You're seeing: refract (Safari on iOS)");
-  assert.equal(await as("Mozilla/5.0 (Macintosh; rv:140.0) Gecko/20100101 Firefox/140.0", ""), "You're seeing: frost (Firefox)");
+  assert.equal(await as("Mozilla/5.0 (Macintosh; rv:140.0) Gecko/20100101 Firefox/140.0", ""), "You're seeing: refract (Firefox)");
 });
 
 test("contrast checker shows correct results", async () => {

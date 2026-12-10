@@ -1,7 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit, firefox } from "playwright";
 import { serve } from "./tools/serve.mjs";
 
 // The copy engine is what Safari uses. Forcing it in Chromium lets it be compared with native refraction.
@@ -46,14 +46,25 @@ test("looks the same as native refraction", async () => {
   await done(page);
 });
 
-test("needs a source, and only copies where it should", async () => {
+test("finds what is behind when no usable source is named, and only copies where it should", async () => {
   const page = await open();
   assert.equal(await apply(page, COPY), "refract");
   assert.equal(await page.getAttribute("#one", "data-glass-engine"), "copy");
+  assert.equal(await page.evaluate(() => h.source.id), "back");
+  // The shared scene, which paints the stripes, not the transparent layer on top of it.
   for (const source of [undefined, "#missing", "###", "#one", "body"]) {
-    await apply(page, { engine: "copy", source });
-    assert.equal(await page.locator("[data-glass-copy]").count(), 0, String(source));
+    assert.equal(await apply(page, { engine: "copy", source }), "refract", String(source));
+    assert.equal(await page.locator("[data-glass-copy]").count(), 1, String(source));
+    assert.equal(await page.evaluate(() => h.source.className), "scene", String(source));
   }
+  assert.equal(await apply(page, { engine: "copy", source: "none" }), "frost");
+  assert.equal(await page.locator("[data-glass-copy]").count(), 0);
+  // Off screen there is nothing to copy yet: frost, then refract once it scrolls into view.
+  await page.evaluate(() => { document.querySelector(".scene").style.top = "900px"; });
+  assert.equal(await apply(page, { engine: "copy" }), "frost");
+  await page.evaluate(() => scrollTo(0, 900));
+  await page.waitForFunction(() => h.tier === "refract" && h.source && h.source.className === "scene");
+  await page.evaluate(() => { document.querySelector(".scene").style.top = "0px"; scrollTo(0, 0); });
   await apply(page, { source: "#back" });
   assert.equal(await page.getAttribute("#one", "data-glass-engine"), "backdrop", "Chromium doesn't need a copy");
   await apply(page, { ...COPY, tier: "frost" });
@@ -61,7 +72,7 @@ test("needs a source, and only copies where it should", async () => {
   await done(page);
 });
 
-test("WebKit refracts with a source and keeps frost without one", async () => {
+test("WebKit refracts with or without a named source", async () => {
   const page = await open();
   await page.evaluate(() => {
     Object.defineProperty(navigator, "userAgentData", { value: undefined });
@@ -70,7 +81,10 @@ test("WebKit refracts with a source and keeps frost without one", async () => {
   });
   assert.equal(await apply(page, { source: "#back" }), "refract");
   assert.equal(await apply(page, { source: "#back", tier: "refract" }), "refract");
-  assert.equal(await apply(page, {}), "frost");
+  assert.equal(await apply(page, {}), "refract");
+  assert.equal(await page.getAttribute("#one", "data-glass-engine"), "copy");
+  assert.equal(await apply(page, { source: "none" }), "frost");
+  // WebKit paints nothing for backdrop-filter: url(), so that engine can't refract there.
   assert.equal(await apply(page, { source: "#back", engine: "backdrop" }), "frost");
   await done(page);
 });
@@ -80,9 +94,12 @@ test("copies are inert: no ids, names, focus or duplicated state", async () => {
   await apply(page, COPY);
   const r = await page.evaluate(() => {
     const box = document.querySelector("[data-glass-copy]");
-    return { ids: box.querySelectorAll("[id], [name]").length, inert: box.inert, hidden: box.getAttribute("aria-hidden"), checked: document.querySelector("#back input").checked, text: document.querySelector("#one").innerText.trim().split("\n").length };
+    return { ids: h.copy.querySelectorAll("[id], [name]").length, inert: box.inert, hidden: box.getAttribute("aria-hidden"), checked: document.querySelector("#back input").checked,
+      // Out of reach of the page's own queries.
+      found: document.querySelectorAll("#back, #back input, i, span").length, shadow: box.firstChild.shadowRoot, inside: box.contains(h.copy) };
   });
-  assert.deepEqual([r.ids, r.inert, r.hidden, r.checked], [0, true, "true", true]);
+  assert.deepEqual([r.ids, r.inert, r.hidden, r.checked, r.found, r.shadow, r.inside], [0, true, "true", true, 4, null, false]);
+  assert.equal(await page.locator("input").count(), 1, "Playwright doesn't see the copy either");
   await done(page);
 });
 
@@ -90,7 +107,7 @@ test("follows movement, scrolling, resizing and changes to the source", async ()
   const page = await open();
   await apply(page, COPY);
   const offset = () => page.evaluate(() => {
-    const c = document.querySelector("[data-glass-copy] > div > *").getBoundingClientRect(), s = document.querySelector("#back").getBoundingClientRect();
+    const c = h.copy.getBoundingClientRect(), s = document.querySelector("#back").getBoundingClientRect();
     return Math.max(Math.abs(c.left - s.left), Math.abs(c.top - s.top));
   });
   assert.ok((await offset()) < 0.2);
@@ -102,7 +119,7 @@ test("follows movement, scrolling, resizing and changes to the source", async ()
   assert.ok((await offset()) < 0.2, "scrolled");
   await page.evaluate(() => { document.querySelector("#one").style.position = "absolute"; scrollTo(0, 0); document.querySelector("#dot").style.background = "rgb(1, 2, 3)"; });
   await frames(page);
-  assert.equal(await page.$eval("[data-glass-copy] i", (e) => e.style.background), "rgb(1, 2, 3)");
+  assert.equal(await page.evaluate(() => h.copy.querySelector("i").style.background), "rgb(1, 2, 3)");
   const filter = () => page.$eval("[data-glass-copy] > div", (e) => e.style.filter);
   const before = await filter();
   await page.$eval("#one", (e) => { e.style.width = "280px"; });
@@ -131,28 +148,30 @@ test("destroy restores the element, and user settings remove the copy", async ()
   await done(page);
 });
 
-test("real WebKit draws a bending copy", async () => {
-  const wk = await webkit.launch();
+for (const [name, type] of [["WebKit", webkit], ["Firefox", firefox]])
+test(`real ${name} bends a copy of what is behind, with no source named`, async () => {
+  const other = await type.launch();
   const render = async (b, options) => {
     const page = await b.newPage({ viewport: { width: 800, height: 600 } });
     await page.goto(server.url + "/test/pages/copy.html");
     await page.evaluate((o) => {
-      document.querySelector(".back").style.background = getComputedStyle(document.querySelector(".scene")).background;
       document.querySelector("#one").textContent = "";
       document.querySelectorAll("#back input, #back span").forEach((n) => n.remove());
-      GlassEverywhere.apply(document.getElementById("one"), o);
+      window.h = GlassEverywhere.apply(document.getElementById("one"), o);
     }, options);
     await page.waitForTimeout(600);
+    const engine = await page.getAttribute("#one", "data-glass-engine");
     const png = await page.screenshot({ clip: { x: 160, y: 120, width: 320, height: 200 } });
     await page.close();
-    return png.toString("base64");
+    return [png.toString("base64"), engine];
   };
   const lens = { variant: "clear", profile: "circle", bezel: 50, thickness: 90 };
-  const native = await render(browser, lens);
-  const copy = await render(wk, { ...lens, source: "#back" });
-  const flat = await render(wk, { ...lens, tier: "frost" });
-  await wk.close();
-  if (process.env.SAVE_SHOTS) for (const [n, b] of [["native", native], ["copy", copy], ["flat", flat]]) (await import("node:fs")).writeFileSync(`${root}test-results/wk-${n}.png`, Buffer.from(b, "base64"));
+  const [native] = await render(browser, lens);
+  const [copy, engine] = await render(other, lens);
+  const [flat] = await render(other, { ...lens, tier: "frost" });
+  await other.close();
+  assert.equal(engine, "copy");
+  if (process.env.SAVE_SHOTS) for (const [n, b] of [["native", native], ["copy", copy], ["flat", flat]]) (await import("node:fs")).writeFileSync(`${root}test-results/${name}-${n}.png`, Buffer.from(b, "base64"));
   const page = await browser.newPage();
   const [toNative, toFlat] = await page.evaluate(async ([a, b, c]) => {
     const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const k = document.createElement("canvas"); k.width = i.width; k.height = i.height; const x = k.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, k.width, k.height).data; };
@@ -161,8 +180,32 @@ test("real WebKit draws a bending copy", async () => {
     return [diff(p, q), diff(r, q)];
   }, [native, copy, flat]);
   await page.close();
-  // WebKit's feDisplacementMap is weaker than Chromium's, so this only checks
-  // that the copy is drawn, lined up, and really bends (unlike frost).
-  assert.ok(toFlat > 6, `WebKit copy looks like frost: ${toFlat.toFixed(2)} of 255 from it`);
-  assert.ok(toNative < 45, `WebKit copy is far from native: ${toNative.toFixed(2)} of 255`);
+  // Playwright's WebKit bends more weakly than Chromium or Safari, so this
+  // checks that the copy is drawn, lined up, and really bends (unlike frost).
+  assert.ok(toFlat > 6, `${name} copy looks like frost: ${toFlat.toFixed(2)} of 255 from it`);
+  assert.ok(toNative < 45, `${name} copy is far from native: ${toNative.toFixed(2)} of 255`);
+});
+
+for (const [name, type] of [["WebKit", webkit], ["Firefox", firefox]])
+test(`a fixed bar refracts in ${name} and follows the section under it`, async () => {
+  const other = await type.launch();
+  try {
+    const page = await other.newPage({ viewport: { width: 900, height: 600 } });
+    const problems = [];
+    page.on("pageerror", (e) => problems.push(String(e)));
+    await page.goto(server.url + "/test/pages/nav.html");
+    const under = () => page.evaluate(() => h[0].tier + " " + (h[0].source ? h[0].source.textContent : "none"));
+    await page.waitForFunction(() => h[0].source, null, { timeout: 5000 });
+    assert.equal(await under(), "refract One");
+    // In steps, as a person scrolls, so the bar passes over the edge between sections.
+    for (let y = 150; y <= 900; y += 150) {
+      await page.evaluate((y) => scrollTo(0, y), y);
+      await page.waitForTimeout(80);
+    }
+    await page.waitForFunction(() => h[0].source && h[0].source.textContent === "Two", null, { timeout: 5000 });
+    assert.equal(await under(), "refract Two");
+    assert.deepEqual(problems, []);
+  } finally {
+    await other.close();
+  }
 });

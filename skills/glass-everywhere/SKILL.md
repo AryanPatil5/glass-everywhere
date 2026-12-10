@@ -57,7 +57,7 @@ Always finish Build and Port with Audit.
    <script>GlassEverywhere.watch(GlassEverywhere.auto());</script>
    ```
 
-4. For refraction in Safari, name the element behind the glass: `data-glass-source=".hero-art"`. Use it for hero panels, cards and lenses over a fixed piece of art, not for bars that scroll over the page. Limits are in `references/web.md`.
+4. That's all it takes to refract in every browser, Safari and Firefox included. Don't force `frost` for Safari, and don't add `data-glass-source` by default. Chromium bends the live backdrop. Safari and Firefox bend a copy of whatever is behind the glass, which `glass.js` finds on its own and swaps as the page scrolls. Name a source (`data-glass-source=".hero-art"`) only when it picks the wrong element, and use `data-glass-source="none"` to keep one element frosted. Limits are in `references/web.md`.
 5. In a framework, `apply` on mount and `destroy` on unmount, client-side only. For React use `<Glass>` from `glass-everywhere/react`. Snippets are in `references/web.md`.
 6. Color text with `var(--glass-fg)`. The default regular fills keep it above 4.5:1 over anything from black to white. If you change `--glass-fill` or the text color, run the contrast check.
 7. Test in two engines. If only Chromium is available, force the other tiers with `data-glass-tier="frost"`, `"tint"` and `"solid"`, and emulate increased contrast.
@@ -68,12 +68,12 @@ Each element gets one tier, chosen automatically and written to `data-glass-tier
 
 | Tier | When | Looks like |
 |---|---|---|
-| `refract` | Chromium, and Safari when a source is named | Edges bend the page like a lens, with a rim light |
-| `frost` | Firefox, Safari without a source, and anything over budget | Blur, saturation and a CSS rim light |
+| `refract` | Every browser with `backdrop-filter`: Chromium, Safari and Firefox | Edges bend the page like a lens, with a rim light |
+| `frost` | Over budget, off screen with nothing behind it yet, or `data-glass-source="none"` | Blur, saturation and a CSS rim light |
 | `tint` | No `backdrop-filter` | Translucent fill |
 | `solid` | Reduced transparency, increased contrast or forced colors | Opaque surface with a border |
 
-A person's settings always win over a forced tier, and forcing `refract` where it can't be drawn gives the best tier that browser has. Safari showing `frost` on a bar is correct, not a bug to fix.
+A person's settings always win over a forced tier, and forcing `refract` where it can't be drawn gives the best tier that browser has. If Safari shows `frost`, something is wrong: check `data-glass-tier` and `data-glass-engine="copy"` on the element, and that something other than the bare page is behind it.
 
 ## Port (native)
 
@@ -87,7 +87,7 @@ Read the project's installed versions first (`package.json`, `pubspec.yaml`, `bu
 | Flutter | `liquid_glass_renderer` (experimental) | Its own FakeGlass, or `BackdropFilter` |
 | Compose / KMP | `io.github.kyant0:backdrop` | Fill drawn in `onDrawSurface`, since effects are skipped on older Android |
 | Electron | The web build | `refract` works; it's Chromium |
-| WKWebView | The web build | `frost`, or `refract` with a source |
+| WKWebView | The web build | `refract`, through the copy engine |
 | Android WebView | The web build | Force `frost` until `refract` is tested on real devices |
 
 Code for each is in `references/platforms.md`.

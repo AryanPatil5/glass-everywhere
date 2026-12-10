@@ -129,7 +129,7 @@ test("attributes beat shared options, percentages work for radius, iOS Chrome is
       desktop: as("Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"),
       firefox: as("Mozilla/5.0 (Macintosh; rv:130.0) Gecko/20100101 Firefox/130.0") };
   });
-  assert.deepEqual(r, { blur: "7", forced: "frost", ios: "frost", headless: "refract", desktop: "refract", firefox: "frost" });
+  assert.deepEqual(r, { blur: "7", forced: "refract", ios: "refract", headless: "refract", desktop: "refract", firefox: "refract" });
   await done(page);
 });
 

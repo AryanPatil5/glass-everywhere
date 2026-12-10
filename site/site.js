@@ -41,7 +41,7 @@ function why(tier) {
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.vendor.startsWith("Apple") && navigator.maxTouchPoints > 1);
   const iosApp = (/CriOS/.test(ua) && "Chrome") || (/FxiOS/.test(ua) && "Firefox") || (/EdgiOS/.test(ua) && "Edge");
   const webkit = iosApp ? `${iosApp} on iOS, which uses Safari's engine` : ios ? "Safari on iOS" : "Safari";
-  if (tier === "refract") return hero.dataset.glassEngine === "copy" ? webkit : "Chromium";
+  if (tier === "refract") return hero.dataset.glassEngine !== "copy" ? "Chromium" : /Firefox\//.test(ua) ? "Firefox" : webkit;
   if (tier === "frost") return /Firefox\//.test(ua) ? "Firefox" : navigator.vendor.startsWith("Apple") ? webkit : "this browser";
   if (tier === "tint") return "no backdrop-filter";
   return "reduce transparency on";

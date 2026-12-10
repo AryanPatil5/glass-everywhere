@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Refraction everywhere by default:** Safari and Firefox now refract with no extra markup. `glass.js` finds what is behind each glass element, bends a live copy of it, and switches to the next section as a fixed bar scrolls. `data-glass-source` is now only for when it picks the wrong element, and `data-glass-source="none"` keeps one element frosted.
+- **Copies stay out of the way:** the copy lives in a closed shadow root with the page's stylesheets, so `querySelector`, Playwright and testing tools never find a second copy of the page's elements.
+- **Agent skill:** no longer tells agents that frost in Safari is expected.
+
 ## 0.1.0 - 2026-12-02
 
 First release.

@@ -32,16 +32,20 @@ Pass options to `apply`, `auto` or `<Glass options>`, or set attributes on an el
 | `lightAngle` | `data-glass-light-angle` | `-60` | Where the light comes from, in degrees. 0 is right, -90 is top |
 | `tier` | `data-glass-tier` | `auto` | Force `frost`, `tint` or `solid`. `refract` only takes effect where it can be drawn. User settings still win |
 | `engine` | `data-glass-engine` | `auto` | How refract is drawn. `auto` uses the live backdrop in Chromium and a copy in WebKit. `backdrop` never copies, `copy` always does |
-| `source` | `data-glass-source` | none | The element behind the glass, as a selector. Safari needs it to refract |
+| `source` | `data-glass-source` | found | The element behind the glass, as a selector, for Safari and Firefox. Found automatically when left out. `none` keeps the element frosted there |
 | `maxPixels` | `data-glass-max-pixels` | `1500000` | Elements with a larger area use frost |
 
 CSS variables, settable on `:root` or any element: `--glass-radius`, `--glass-blur`, `--glass-saturate`, `--glass-fill`, `--glass-fill-tint`, `--glass-fill-solid`, `--glass-edge`, `--glass-edge-dim`, `--glass-shadow`, `--glass-fg`. Dark values follow `prefers-color-scheme`. If the site has its own theme switch, set the variables in that theme's rule.
 
 Add `data-glass-interactive` for a press effect. It is off under reduced motion.
 
-## Refraction in Safari
+## Refraction in Safari and Firefox
 
-WebKit can't filter what is behind an element, but it can filter an element's own content. So if you name the element behind the glass, `glass.js` puts a lined-up copy of it inside the glass and bends that:
+Only Chromium can filter what is behind an element. Safari and Firefox can filter an element's own content, so there `glass.js` puts a lined-up copy of what is behind the glass inside it, and bends that. It happens on its own: no extra markup.
+
+To find the copy, it looks under the middle of the glass and takes the element it shares with what it finds there: a hero, a scene, a section, the page's main column. A fixed or sticky bar switches to the next section as it scrolls over it. An element that is off screen, or has only the bare page behind it, shows frost until something comes under it.
+
+Name the source yourself only when it picks the wrong element, for example a small decoration instead of the art behind it:
 
 ```html
 <div class="scene">
@@ -50,16 +54,16 @@ WebKit can't filter what is behind an element, but it can filter an element's ow
 </div>
 ```
 
-With no source, Safari gets frost. Chromium ignores the source and uses the live backdrop.
+Use `data-glass-source="none"` to keep one element frosted in Safari and Firefox. Chromium ignores the source and uses the live backdrop.
 
 The copy follows movement, scrolling, resizing and changes inside the source, and it is hidden from assistive technology. It has limits:
 
 - Only the source shows through. Anything else between it and the glass doesn't, including other glass.
-- The source must be a separate element, usually a sibling that comes before the glass. It can't be `body`, or inside the glass.
-- Style the source with classes. The copy has no ids, and it sits inside the glass, so selectors that depend on the source's ancestors or ids won't reach it.
+- The source can't be `body`, or inside the glass. A container that holds the glass is fine: the glass is hidden in its own copy.
+- Style what is behind the glass with classes. The copy has no ids, and it sits inside the glass, so selectors that depend on the source's ancestors or ids won't reach it.
 - Videos, iframes and animations don't stay in sync, and cross-origin canvases are blank.
-- Keep the source small and simple, because everything in it is duplicated. Good sources are a hero background, a photo or a map tile. A whole article isn't.
-- Don't use it on a fixed bar that scrolls over the page. Safari scrolls ahead of scripts, so the copy would lag. Leave those as frost.
+- Everything in the source is duplicated, so a found source stops growing at 2,500 elements. Name a smaller one on very large pages.
+- On a fixed bar, Safari scrolls ahead of scripts, so during a fast scroll the copy can trail by a frame. If that shows, set `data-glass-source="none"` on the bar.
 
 ## API
 
@@ -155,8 +159,8 @@ Importing the module on a server is safe; calling `apply` there is not. In Next.
 
 | What you see | Why | What to do |
 |---|---|---|
-| Safari looks flat, no bending | It has no `data-glass-source`, so it gets frost | Name the element behind the glass, or tune frost with `--glass-blur` and `--glass-edge` |
-| Firefox looks flat | Expected. It gets frost | Nothing. The copy engine is untested there |
+| Safari or Firefox looks flat, no bending | `data-glass-tier` is `frost`: the glass is off screen, only the bare page is behind it, it is over budget, or the source is `none` | Put the glass over a background element, or name one with `data-glass-source` |
+| Safari or Firefox bends the wrong thing | The found source is a small decoration, not the art behind it | Name the right element with `data-glass-source` |
 | In Safari, the glass shows an unstyled copy | The source's styles depend on an id or an ancestor | Style it with classes |
 | Glass looks like a plain box | Nothing is painted behind it, or the background is one flat color | Put it over content that scrolls or varies |
 | Glass ignores the page behind it | An ancestor is a backdrop root, so the glass only sees that ancestor's own content. Triggers: `filter`, `opacity` below 1, `mask`, `clip-path`, `mix-blend-mode`, `backdrop-filter`, `view-transition-name`, and `will-change` naming one of these. `transform` and `contain` don't trigger it in Chromium | Remove the property or move the glass out of that ancestor. For fade-ins, animate the glass element itself, not its parent |
@@ -172,7 +176,7 @@ Importing the module on a server is safe; calling `apply` there is not. In Next.
 
 - **SVG filters in `backdrop-filter`** are painted by Chromium only. WebKit (checked on macOS 26.3) accepts the syntax and paints nothing at all, so `@supports` reports true and an earlier `blur()` in the same rule is overridden. Firefox may do the same. That is why `glass.js` detects the engine and switches tiers.
 - **`backdrop-filter`** is unprefixed in Chrome 76+, Edge 79+, Firefox 103+ and Safari 18+. Safari 9 to 17 needs `-webkit-`.
-- **`navigator.userAgentData`** exists in Chromium 90+ on secure contexts. It is missing in Safari, Firefox, Android WebView and plain-HTTP pages, so a user agent check is the fallback. Chrome on iOS is usually WebKit, so it gets frost.
+- **`navigator.userAgentData`** exists in Chromium 90+ on secure contexts. It is missing in Safari, Firefox, Android WebView and plain-HTTP pages, so a user agent check is the fallback. Chrome on iOS is usually WebKit, so it refracts through the copy engine like Safari.
 - **`prefers-reduced-transparency`** works in Chromium 118+. Firefox has it behind a preference, and Safari doesn't support it. For those people, offer an in-app "Reduce transparency" switch that sets `tier: "solid"`.
 - **`prefers-contrast`** works in Chrome 96+, Firefox 101+ and Safari 14.1+.
 - **`forced-colors`** works in Chrome and Firefox 89+, Edge 79+ and Safari 16+.

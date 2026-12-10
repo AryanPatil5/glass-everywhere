@@ -26,13 +26,13 @@ glass-everywhere fixes all three.
 
 | Mode | For | What you get |
 |---|---|---|
-| **Build** | Websites and web apps | Refraction in Chromium and Safari, frosted glass in Firefox, and an opaque surface for people who ask for one |
+| **Build** | Websites and web apps | Refraction in Chromium, Safari and Firefox, and an opaque surface for people who ask for one |
 | **Port** | SwiftUI and UIKit, React Native, Flutter, Compose, web in native shells | Native glass where it exists, with a readable fallback |
 | **Audit** | Glass that already exists | 15 checks for accessibility, browser support and performance, plus a contrast checker |
 
 ## Screenshots
 
-| refract (Chromium, Safari with a source) | frost (Firefox, Safari without one) | solid (user settings) |
+| refract (Chromium, Safari, Firefox) | frost (fallback) | solid (user settings) |
 |---|---|---|
 | ![Refracting glass over a test chart](docs/refract-1280.png) | ![Frosted glass over the same chart](docs/frost-1280.png) | ![Opaque panel with a border](docs/solid-1280.png) |
 | ![Refract on a phone](docs/refract-390.png) | ![Frost on a phone](docs/frost-390.png) | ![Solid on a phone](docs/solid-390.png) |
@@ -97,13 +97,13 @@ npm i glass-everywhere
 <script>GlassEverywhere.watch(GlassEverywhere.auto());</script>
 ```
 
-Safari refracts too, if you name the element behind the glass:
+Safari and Firefox refract too, with no extra markup: they bend a lined-up copy of whatever is behind the glass, found automatically. If it picks the wrong element, name the right one:
 
 ```html
 <div class="glass" data-glass data-glass-source=".hero-art">...</div>
 ```
 
-It bends a lined-up copy of that element, so use it over a background you control. [Limits](skills/glass-everywhere/references/web.md#refraction-in-safari).
+[How it works, and its limits](skills/glass-everywhere/references/web.md#refraction-in-safari-and-firefox).
 
 As a module:
 
@@ -133,8 +133,8 @@ Each element gets one, automatically:
 
 | Tier | When | Effect |
 |---|---|---|
-| `refract` | Chromium, and Safari when a source is named | Real refraction and a rim light |
-| `frost` | Firefox, Safari without a source, and elements over budget | Blur, saturation and a CSS rim light |
+| `refract` | Chromium, Safari and Firefox | Real refraction and a rim light |
+| `frost` | Elements over budget, or with nothing behind them yet | Blur, saturation and a CSS rim light |
 | `tint` | No `backdrop-filter` | Translucent fill |
 | `solid` | Reduced transparency, increased contrast or forced colors | Opaque surface with a border |
 

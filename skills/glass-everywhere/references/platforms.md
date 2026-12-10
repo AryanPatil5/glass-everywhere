@@ -231,5 +231,5 @@ Use the web build (`references/web.md`).
 | Shell | Tier | Note |
 |---|---|---|
 | Electron | `refract` | Chromium. Test on the Electron version you ship |
-| WKWebView (iOS, macOS) | `frost`, or `refract` with `data-glass-source` | WebKit. Prefer native glass for bars around the web view |
+| WKWebView (iOS, macOS) | `refract`, through the copy engine | WebKit. Prefer native glass for bars around the web view |
 | Android WebView | `frost` until tested | Chromium, but `navigator.userAgentData` is missing there and GPUs vary widely. The user agent check can pick `refract`, so set `data-glass-tier="frost"` until you have tested real devices |

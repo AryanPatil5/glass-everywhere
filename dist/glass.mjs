@@ -236,9 +236,6 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     return /Chrom(e|ium)\/\d/.test(ua) && !/CriOS|EdgiOS|FxiOS/.test(ua);
   }
 
-  // Every browser on iOS, and Safari on the Mac.
-  const isWebKit = () => /^Apple/.test(navigator.vendor || "") && !isChromium();
-
   function supportsBackdrop() {
     return (
       !!window.CSS &&
@@ -252,16 +249,18 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     if (!hasDOM()) return "frost";
     if (userWantsSolid()) return "solid";
     if (!supportsBackdrop()) return "tint";
-    return isChromium() ? "refract" : "frost";
+    // Chromium bends the live backdrop. Safari and Firefox bend a copy.
+    return "refract";
   }
 
   // Accessibility settings beat a forced tier: forcing is for testing and
   // art direction, not for overruling the person reading the page.
-  function chooseTier(forced, canCopy) {
+  function chooseTier(forced, canRefract) {
     if (userWantsSolid()) return "solid";
-    const best = canCopy ? "refract" : detectTier();
+    const tier = detectTier();
     // WebKit accepts backdrop-filter: url() and then paints nothing, not even
     // a blur, so refract can't be forced on an engine that doesn't draw it.
+    const best = tier === "refract" && !canRefract ? "frost" : tier;
     if (forced === "refract") return best;
     return TIERS.includes(forced) ? forced : best;
   }
@@ -412,9 +411,47 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
    *
    * WebKit can't filter what is behind an element, but it can filter the
    * element's own content. So the glass holds a copy of a source element,
-   * lined up with the original, and bends that. It needs to be told which
-   * element is behind it.
+   * lined up with the original, and bends that. The source is the element
+   * named in `source`, or else whatever is behind the glass, found by
+   * looking under it.
    * ------------------------------------------------------------------ */
+
+  // A copy duplicates every element in its source, so stop growing it here.
+  const MAX_COPY_NODES = 2500;
+  const ROOTS = /^(HTML|BODY)$/;
+  const covers = (a, b) =>
+    a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1;
+
+  /** The element behind `el`, or null when it is off screen or only the page is behind it. */
+  function findBehind(el) {
+    const r = el.getBoundingClientRect();
+    const left = Math.max(r.left, 0);
+    const right = Math.min(r.right, window.innerWidth);
+    const top = Math.max(r.top, 0);
+    const bottom = Math.min(r.bottom, window.innerHeight);
+    if (right <= left || bottom <= top || !document.elementsFromPoint) return null;
+    const hits = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
+    // Anything listed before the glass is on top of it, not behind it.
+    let i = hits.findIndex((n) => el.contains(n));
+    i = i < 0 ? 0 : i;
+    for (; i < hits.length; i++) {
+      const hit = hits[i];
+      if (el.contains(hit) || hit.closest(".glass, [data-glass-copy], [data-glass-filters]")) continue;
+      if (ROOTS.test(hit.tagName)) return null;
+      // What shows through is the hit and everything painted under it, so
+      // grow up to the element the glass and the hit share: a hero, a scene,
+      // the page's main column. Stop short of the page itself, or of more
+      // than a copy can carry. The glass is hidden inside its own copy.
+      let found = hit;
+      while (!found.contains(el)) {
+        const up = found.parentElement;
+        if (!up || ROOTS.test(up.tagName) || up.getElementsByTagName("*").length > MAX_COPY_NODES) break;
+        found = up;
+      }
+      return found;
+    }
+    return null;
+  }
 
   function findSource(el, source) {
     let found = source;
@@ -425,7 +462,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
         found = null;
       }
     }
-    const usable = found && found.nodeType === 1 && !el.contains(found) && !/^(HTML|BODY)$/.test(found.tagName);
+    const usable = found && found.nodeType === 1 && !el.contains(found) && !ROOTS.test(found.tagName);
     return usable ? found : null;
   }
 
@@ -467,7 +504,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     loop = visibleCopies.size ? requestAnimationFrame(tick) : 0;
   }
 
-  function makeCopy(el, source) {
+  function makeCopy(el, source, onUncovered) {
     const box = document.createElement("div");
     box.setAttribute("data-glass-copy", "");
     box.setAttribute("aria-hidden", "true");
@@ -476,14 +513,34 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     const fill = document.createElement("div");
     box.append(lens, fill);
 
+    // The copy lives in a closed shadow root, so the page's own queries, and
+    // test tools like Playwright, never find a second copy of its elements.
+    // It takes the page's stylesheets with it.
+    const root = lens.attachShadow ? lens.attachShadow({ mode: "closed" }) : lens;
+    const shadow = root !== lens;
+    let sheets = [];
+    const copySheets = () => {
+      if (!shadow) return;
+      const next = Array.from(document.querySelectorAll('link[rel~="stylesheet"], style'), (n) => n.cloneNode(true));
+      // Add the new ones before removing the old, so the copy never shows unstyled.
+      root.prepend(...next);
+      for (const n of sheets) n.remove();
+      sheets = next;
+      if (document.adoptedStyleSheets) root.adoptedStyleSheets = [...document.adoptedStyleSheets];
+    };
+    copySheets();
+
     let clone = null;
     let x = NaN;
     let y = NaN;
     let frame = 0;
+    let styling = 0;
     const refresh = () => {
-      clone = cloneSource(source);
+      const next = cloneSource(source);
+      if (clone && clone.parentNode === root) clone.replaceWith(next);
+      else root.append(next);
+      clone = next;
       x = y = NaN;
-      lens.replaceChildren(clone);
       align();
     };
     const refreshSoon = () => {
@@ -495,6 +552,7 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
       if (box.parentNode !== el) el.append(box);
       const a = source.getBoundingClientRect();
       const b = el.getBoundingClientRect();
+      if (onUncovered && !covers(a, b)) onUncovered();
       const nx = a.left - b.left;
       const ny = a.top - b.top;
       if (Math.abs(nx - x) < 0.1 && Math.abs(ny - y) < 0.1) return;
@@ -536,8 +594,17 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
       if (records.some((r) => !inGlass(r.target))) refreshSoon();
     });
     changed.observe(source, { subtree: true, childList: true, attributes: true, characterData: true });
+    // Styles added later, as CSS-in-JS libraries do, reach the copy too.
+    const restyled = new MutationObserver(() => {
+      cancelAnimationFrame(styling);
+      styling = requestAnimationFrame(copySheets);
+    });
+    if (shadow && document.head) restyled.observe(document.head, { subtree: true, childList: true, characterData: true });
 
     return {
+      get clone() {
+        return clone;
+      },
       setFilter(value) {
         lens.style.filter = value;
         repaint();
@@ -546,6 +613,8 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
         seen.disconnect();
         sized.disconnect();
         changed.disconnect();
+        restyled.disconnect();
+        cancelAnimationFrame(styling);
         cancelAnimationFrame(settle);
         cancelAnimationFrame(frame);
         visibleCopies.delete(copy);
@@ -568,10 +637,15 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     if (active.has(el)) active.get(el).destroy();
 
     const o = resolve(el, options);
-    const source = o.engine !== "backdrop" && (o.engine === "copy" || isWebKit()) ? findSource(el, o.source) : null;
+    // Only Chromium can filter the backdrop. Everywhere else the glass bends a
+    // copy, of the named source or of whatever is found behind it.
+    const copying = hasDOM() && o.engine !== "backdrop" && (o.engine === "copy" || !isChromium());
+    const off = o.source === "none" || o.source === false;
+    let source = copying && !off ? findSource(el, o.source) : null;
+    const finding = copying && !off && !source;
     const saved = ["data-glass-tier", "data-glass-variant", "data-glass-engine"].map((n) => [n, el.getAttribute(n)]);
     const hadClass = el.classList.contains("glass");
-    let tier = chooseTier(o.tier, !!source);
+    let tier = chooseTier(o.tier, copying ? !off : hasDOM() && isChromium());
     const holdsSlot = tier === "refract" && refracting < MAX_REFRACTING;
     if (tier === "refract" && !holdsSlot) tier = "frost";
     if (holdsSlot) refracting++;
@@ -579,19 +653,23 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     let filter = null;
     let copy = null;
     let observer = null;
+    let waiting = null;
     let frame = 0;
+    let looked = 0;
     let lastW = -1;
     let lastH = -1;
 
     const setTier = (next) => {
       tier = next;
       el.setAttribute("data-glass-tier", next);
-      if (next === "refract") el.setAttribute("data-glass-engine", source ? "copy" : "backdrop");
+      if (next === "refract") el.setAttribute("data-glass-engine", copying ? "copy" : "backdrop");
       else el.removeAttribute("data-glass-engine");
     };
     const clearFilter = () => {
       if (copy) copy.remove();
       copy = null;
+      if (waiting) waiting.disconnect();
+      waiting = null;
       if (!filter) return;
       el.style.removeProperty("backdrop-filter");
       filter.remove();
@@ -611,16 +689,65 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
         return setTier("frost");
       }
       setTier("refract");
-      const next = buildFilter(el, w, h, o, !!source);
+      if (finding && !source) source = findBehind(el);
+      if (copying && !source) {
+        clearFilter();
+        setTier("frost");
+        return wait();
+      }
+      const next = buildFilter(el, w, h, o, copying);
       filterHost(el).appendChild(next);
       const old = filter;
       filter = next;
       // A fresh id each time is what makes Chromium notice the new maps.
-      if (source) {
-        if (!copy) copy = makeCopy(el, source);
+      if (copying) {
+        if (!copy) copy = makeCopy(el, source, finding ? lookAgain : null);
+        if (waiting) waiting.disconnect();
+        waiting = null;
         copy.setFilter(`url(#${next.id})`);
       } else el.style.setProperty("backdrop-filter", `url(#${next.id})`);
       if (old) old.remove();
+    }
+
+    // Nothing to copy yet: the glass is off screen, or only the page is
+    // behind it. Look again when it comes into view.
+    function wait() {
+      if (waiting) return;
+      const retry = () => {
+        const now = Date.now();
+        if (now - looked < 200) return;
+        looked = now;
+        if (!findBehind(el)) return;
+        lastW = lastH = -1;
+        rebuild();
+      };
+      const seen = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+        if (entries[entries.length - 1].isIntersecting) retry();
+      });
+      if (seen) seen.observe(el);
+      addEventListener("scroll", retry, { passive: true, capture: true });
+      waiting = {
+        disconnect() {
+          if (seen) seen.disconnect();
+          removeEventListener("scroll", retry, { capture: true });
+        },
+      };
+    }
+
+    // What is behind moved away, as when a fixed bar scrolls onto the next
+    // section. Find it again, at most a few times a second.
+    function lookAgain() {
+      const now = Date.now();
+      if (now - looked < 200) return;
+      looked = now;
+      const next = findBehind(el);
+      if (next === source) return;
+      // With nothing behind it any more, rebuild drops to frost and waits.
+      source = next;
+      if (copy) copy.remove();
+      copy = null;
+      lastW = lastH = -1;
+      rebuild();
     }
 
     el.classList.add("glass");
@@ -642,6 +769,14 @@ const GlassEverywhere = /* @__PURE__ */ (function () {
     const handle = {
       get tier() {
         return tier;
+      },
+      /** The element the copy engine bends, or null. */
+      get source() {
+        return copy ? source : null;
+      },
+      /** The copy of it inside the glass, for tools and tests, or null. */
+      get copy() {
+        return copy ? copy.clone : null;
       },
       destroy() {
         if (record.destroyed) return;
