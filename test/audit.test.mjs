@@ -43,6 +43,8 @@ const EXPECTED = {
   "swiftui/glass-on-content": ["warn", "app/Feed.swift:7"],
   "swiftui/glass-on-glass": ["warn", "app/Feed.swift:16"],
   "swiftui/reduce-transparency": ["warn", "app/Feed.swift:20"],
+  "swiftui/widget-glass": ["warn", "app/Widget.swift:9"],
+  "swiftui/interactive-static": ["warn", "app/Widget.swift:9"],
 };
 
 test("every rule fires on the bad fixtures at the right place", () => {
@@ -128,6 +130,16 @@ test("SwiftUI content, nesting and reduce-transparency rules", (t) => {
   assert.ok(has("Text(\"a\").background(Color.white.opacity(0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("@Environment(\\.accessibilityReduceTransparency) var r\nText(\"a\").background(Color.white.opacity(r ? 1 : 0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("Text(\"a\").background(.ultraThinMaterial)", "swiftui/reduce-transparency"), "system materials adapt");
+  const widget = (body) => rules(t, { "w.swift": "import WidgetKit\n@available(iOS 26, *)\n" + body });
+  assert.ok(widget("Text(\"a\").glassEffect()").includes("swiftui/widget-glass"));
+  assert.ok(!has("Text(\"a\").glassEffect()", "swiftui/widget-glass"), "no WidgetKit import");
+  assert.ok(!widget("Text(\"a\").background(.ultraThinMaterial)").includes("swiftui/widget-glass"));
+  assert.ok(has("Text(\"a\").glassEffect(.regular.interactive())", "swiftui/interactive-static"));
+  assert.ok(has("Image(systemName: \"star\")\n  .padding()\n  .glassEffect(.regular.tint(.blue).interactive(), in: .capsule)", "swiftui/interactive-static"));
+  assert.ok(!has("Button(\"a\") {}.glassEffect(.regular.interactive())", "swiftui/interactive-static"));
+  assert.ok(!has("Text(\"a\")\n  .glassEffect(.regular.interactive())\n  .onTapGesture { go() }", "swiftui/interactive-static"));
+  assert.ok(!has("Text(\"a\").glassEffect(.regular)", "swiftui/interactive-static"));
+  assert.ok(!has("HStack {\n  Button(\"a\") {}\n}\n.glassEffect(.regular.interactive())", "swiftui/interactive-static"), "can't tell, so stay quiet");
 });
 
 test("text on clear glass, in SwiftUI and markup", (t) => {

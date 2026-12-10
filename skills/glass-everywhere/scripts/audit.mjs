@@ -242,6 +242,21 @@ function chainRoot(text, index) {
   }
   return root;
 }
+// The whole modifier chain a call belongs to: its root line plus every
+// following line that starts with ".". Empty when the chain hangs off a } or ).
+function chainStatement(text, index) {
+  const lines = text.split("\n");
+  let at = 0, n = 0;
+  while (n < lines.length - 1 && at + lines[n].length < index) at += lines[n++].length + 1;
+  let i = n;
+  while (i > 0 && /^\s*(?:\.|$)/.test(lines[i])) i--;
+  if (/^\s*[}\)]/.test(lines[i])) return "";
+  let end = n;
+  while (end + 1 < lines.length && /^\s*\./.test(lines[end + 1])) end++;
+  return lines.slice(i, end + 1).join("\n");
+}
+const STATIC_VIEW = /^\s*(?:Text|Image|Label|Rectangle|Circle|Capsule|RoundedRectangle|Ellipse|Color|Spacer|Divider|VStack|HStack|ZStack)\b/;
+const TAPPABLE = /Button|Toggle|Menu|Link|Picker|Slider|Stepper|Gesture|onTap|onLongPress|onHover|\.disabled|\.focusable/;
 const SWIFT_TEXT = /\b(?:Text|Label|TextField)\s*\(|\bButton\s*\(\s*"/;
 
 // Visible text directly inside an element: words outside tags, or {expressions}.
@@ -395,6 +410,21 @@ export function audit(dir) {
           report("warn", "swiftui/glass-on-glass", file, m.index,
             "glassEffect inside a view that has its own glassEffect. Glass can't sample glass, so the inner one renders flat.",
             "Remove one of them, or make them siblings in a GlassEffectContainer.");
+      }
+      if (/^\s*import\s+WidgetKit\b/m.test(text)) {
+        const g = /\.glassEffect\(|\bGlassEffectContainer\b|\.glassEffectID\(|\.glassProminent\b|\.buttonStyle\(\s*\.glass\b/.exec(text);
+        if (g)
+          report("warn", "swiftui/widget-glass", file, g.index,
+            "This file imports WidgetKit. Home Screen and Lock Screen widgets render as static snapshots, so live glass doesn't run and often falls back or clips under tinted rendering modes.",
+            "Use a plain material or an opaque fill in widgets, and check it in the tinted and accented rendering modes. Keep glass for the app itself.");
+      }
+      for (const m of text.matchAll(/\.glassEffect\(((?:[^()]|\([^()]*\))*)\)/g)) {
+        if (!/\.interactive\s*\(/.test(m[1])) continue;
+        const chain = chainStatement(text, m.index);
+        if (STATIC_VIEW.test(chain) && !TAPPABLE.test(chain))
+          report("warn", "swiftui/interactive-static", file, m.index,
+            "interactive() on a view with no button or gesture adds touch-tracking shimmer to something that doesn't respond to taps.",
+            "Drop .interactive() here, or make the view a Button or give it a tap gesture. Use plain .regular for static badges and headers.");
       }
       const custom = /\.blur\s*\(\s*radius|\.background\s*\((?:[^()]|\([^()]*\))*\.opacity\s*\(\s*0?\.\d/.exec(text);
       if (custom && !/accessibilityReduceTransparency|isReduceTransparencyEnabled/.test(text))

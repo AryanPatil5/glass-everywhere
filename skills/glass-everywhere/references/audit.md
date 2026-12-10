@@ -10,6 +10,8 @@ Run `scripts/audit.mjs` and `scripts/contrast.mjs` first, then walk this list. T
 - [ ] At most one tinted or prominent element per view.
 - [ ] Something varied is behind the glass, or it isn't worth being glass.
 - [ ] Native bars haven't been covered with custom glass.
+- [ ] No live glass in widgets. They render as static snapshots, so use a plain material and check the tinted modes.
+- [ ] `.interactive()` only on things that respond to touch.
 
 ## Legibility
 

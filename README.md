@@ -28,7 +28,7 @@ glass-everywhere fixes all three.
 |---|---|---|
 | **Build** | Websites and web apps | Refraction in Chromium, Safari and Firefox, and an opaque surface for people who ask for one |
 | **Port** | SwiftUI and UIKit, React Native, Flutter, Compose, web in native shells | Native glass where it exists, with a readable fallback |
-| **Audit** | Glass that already exists | 19 checks for accessibility, browser support and performance, plus a contrast checker |
+| **Audit** | Glass that already exists | 21 checks for accessibility, browser support and performance, plus a contrast checker |
 
 ## Screenshots
 
@@ -73,8 +73,8 @@ npm i glass-everywhere
 ### CDN
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glass-everywhere@0.1.0/skills/glass-everywhere/scripts/glass.css">
-<script src="https://cdn.jsdelivr.net/npm/glass-everywhere@0.1.0/skills/glass-everywhere/scripts/glass.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glass-everywhere@0.2.0/skills/glass-everywhere/scripts/glass.css">
+<script src="https://cdn.jsdelivr.net/npm/glass-everywhere@0.2.0/skills/glass-everywhere/scripts/glass.js"></script>
 ```
 
 ## Example prompts
