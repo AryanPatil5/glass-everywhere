@@ -43,9 +43,10 @@ test("require and import give the same API, and load without a DOM", async () =>
 });
 
 test("the script works as a plain global", () => {
-  const scope = {};
-  new Function("globalThis", "module", readFileSync(root + "skills/glass-everywhere/scripts/glass.js", "utf8"))(scope, undefined);
-  assert.equal(typeof scope.GlassEverywhere.apply, "function");
+  const src = readFileSync(root + "skills/glass-everywhere/scripts/glass.js", "utf8");
+  const check = 'if (typeof globalThis.GlassEverywhere?.apply !== "function") process.exit(1);';
+  const r = spawnSync(process.execPath, ["--input-type=module"], { input: src + "\n" + check, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test("the drift check passes now and fails after an edit to glass.js", (t) => {
