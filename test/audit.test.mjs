@@ -39,6 +39,9 @@ const EXPECTED = {
   "swiftui/clear-legibility": ["info", "app/View.swift:7"],
   "swiftui/availability": ["info", "app/View.swift:6"],
   "flutter/experimental": ["info", "app/main.dart:1"],
+  "swiftui/glass-on-content": ["warn", "app/Feed.swift:7"],
+  "swiftui/glass-on-glass": ["warn", "app/Feed.swift:16"],
+  "swiftui/reduce-transparency": ["warn", "app/Feed.swift:20"],
 };
 
 test("every rule fires on the bad fixtures at the right place", () => {
@@ -108,6 +111,22 @@ test("smaller rules", (t) => {
   assert.deepEqual(rules(t, { "a.js": 'import "glass-everywhere/glass.css"; el.style.backdropFilter = "blur(4px)"' }), []);
   assert.ok(rules(t, { "a.kt": "class Star : Shape {}\nModifier.drawBackdrop(backdrop = b, shape = { Star() }, effects = { lens(1f, 2f) })" }).includes("compose/lens-shape"));
   assert.ok(!rules(t, { "a.swift": "@available(iOS 26.0, *)\nstruct V { let v = Text(\"\").glassEffect() }" }).includes("swiftui/availability"));
+});
+
+test("SwiftUI content, nesting and reduce-transparency rules", (t) => {
+  const swift = (body) => rules(t, { "a.swift": "@available(iOS 26, *)\n" + body });
+  const has = (body, rule) => swift(body).includes(rule);
+  assert.ok(has("List { ForEach(items) { i in Text(i).padding().glassEffect() } }", "swiftui/glass-on-content"));
+  assert.ok(has("ScrollView { LazyVStack { Row().glassEffect() } }", "swiftui/glass-on-content"));
+  assert.ok(!has("List { Text(\"a\") }.toolbar { ToolbarItem { Button(\"b\") {}.glassEffect() } }", "swiftui/glass-on-content"), "toolbar is chrome");
+  assert.ok(!has("ForEach(tabs) { t in GlassEffectContainer { Icon(t).glassEffect() } }", "swiftui/glass-on-content"), "nearest block wins");
+  assert.ok(has("HStack {\n  Icon().glassEffect()\n}\n.padding()\n.glassEffect(in: .capsule)", "swiftui/glass-on-glass"));
+  assert.ok(!has("HStack {\n  Icon().glassEffect()\n}\n.padding()\nText(\"x\").glassEffect()", "swiftui/glass-on-glass"));
+  assert.ok(!has("GlassEffectContainer {\n  A().glassEffect()\n  B().glassEffect()\n}", "swiftui/glass-on-glass"));
+  assert.ok(has("Text(\"a\").background(.blur(radius: 8))", "swiftui/reduce-transparency") || has("Image(\"a\").blur(radius: 8)", "swiftui/reduce-transparency"));
+  assert.ok(has("Text(\"a\").background(Color.white.opacity(0.4))", "swiftui/reduce-transparency"));
+  assert.ok(!has("@Environment(\\.accessibilityReduceTransparency) var r\nText(\"a\").background(Color.white.opacity(r ? 1 : 0.4))", "swiftui/reduce-transparency"));
+  assert.ok(!has("Text(\"a\").background(.ultraThinMaterial)", "swiftui/reduce-transparency"), "system materials adapt");
 });
 
 test("CLI exit codes, --json, --strict and help", (t) => {

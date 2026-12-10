@@ -28,7 +28,7 @@ glass-everywhere fixes all three.
 |---|---|---|
 | **Build** | Websites and web apps | Refraction in Chromium, Safari and Firefox, and an opaque surface for people who ask for one |
 | **Port** | SwiftUI and UIKit, React Native, Flutter, Compose, web in native shells | Native glass where it exists, with a readable fallback |
-| **Audit** | Glass that already exists | 15 checks for accessibility, browser support and performance, plus a contrast checker |
+| **Audit** | Glass that already exists | 18 checks for accessibility, browser support and performance, plus a contrast checker |
 
 ## Screenshots
 

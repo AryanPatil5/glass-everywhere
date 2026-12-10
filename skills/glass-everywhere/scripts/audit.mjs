@@ -194,6 +194,36 @@ function argumentsAt(text, open) {
   return text.slice(open + 1);
 }
 
+// Names of the calls whose trailing { } blocks enclose an index, innermost first.
+function enclosingBlocks(text, index) {
+  const out = [];
+  let depth = 0;
+  for (let i = index - 1; i >= 0; i--) {
+    if (text[i] === "}") depth++;
+    else if (text[i] === "{" && depth-- === 0) {
+      depth = 0;
+      const before = text.slice(Math.max(0, i - 200), i);
+      const m = /\.?(\w+)\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*$/.exec(before);
+      out.push({ name: m ? m[1] : "", open: i });
+    }
+  }
+  return out;
+}
+
+function closingBrace(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+const CONTENT = new Set(["List", "ForEach", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Table", "Section"]);
+const CHROME = new Set(["toolbar", "ToolbarItem", "ToolbarItemGroup", "safeAreaInset", "overlay", "tabViewBottomAccessory", "GlassEffectContainer"]);
+// After a closing brace: optional ")" and other modifiers, then .glassEffect( on the same view.
+const PARENT_GLASS = /^\s*\)?(?:\s*\.(?!glassEffect\b)\w+\s*(?:\((?:[^()]|\([^()]*\))*\))?)*\s*\.glassEffect\s*\(/;
+
 /* ---------- rules ---------- */
 
 export function audit(dir) {
@@ -302,6 +332,23 @@ export function audit(dir) {
         report("info", "swiftui/clear-legibility", file, m.index,
           "Clear glass gives text and symbols little separation from what's behind.",
           "Use .regular for anything carrying text, or add a dimming layer behind clear glass.");
+      for (const m of text.matchAll(/\.glassEffect\(/g)) {
+        const blocks = enclosingBlocks(text, m.index);
+        const first = blocks.find((b) => CONTENT.has(b.name) || CHROME.has(b.name));
+        if (first && CONTENT.has(first.name))
+          report("warn", "swiftui/glass-on-content", file, m.index,
+            `glassEffect inside ${first.name} puts glass on content, so every row competes with the controls.`,
+            "Keep glass for the floating layer: toolbars, tab bars, sheets and controls over the content.");
+        if (blocks.some((b) => { const close = closingBrace(text, b.open); return close !== -1 && PARENT_GLASS.test(text.slice(close + 1, close + 400)); }))
+          report("warn", "swiftui/glass-on-glass", file, m.index,
+            "glassEffect inside a view that has its own glassEffect. Glass can't sample glass, so the inner one renders flat.",
+            "Remove one of them, or make them siblings in a GlassEffectContainer.");
+      }
+      const custom = /\.blur\s*\(\s*radius|\.background\s*\((?:[^()]|\([^()]*\))*\.opacity\s*\(\s*0?\.\d/.exec(text);
+      if (custom && !/accessibilityReduceTransparency|isReduceTransparencyEnabled/.test(text))
+        report("warn", "swiftui/reduce-transparency", file, custom.index,
+          "A custom blur or translucent layer ignores Reduce Transparency. System materials and glass adapt by themselves; this doesn't.",
+          "Read @Environment(\\.accessibilityReduceTransparency) and draw an opaque background when it's true, or use a system material.");
       const api = /\.glassEffect\(|\bGlassEffectContainer\b|\.glassEffectID\(|\.glassProminent\b|\.buttonStyle\(\s*\.glass\b|\bUIGlassEffect\b/.exec(text);
       if (api && !/[#@]available\s*\([^)]*\biOS\s+(?:2[6-9]|[3-9]\d)/.test(text))
         report("info", "swiftui/availability", file, api.index,
