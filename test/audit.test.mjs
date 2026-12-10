@@ -39,6 +39,7 @@ const EXPECTED = {
   "swiftui/clear-legibility": ["info", "app/View.swift:7"],
   "swiftui/availability": ["info", "app/View.swift:6"],
   "flutter/experimental": ["info", "app/main.dart:1"],
+  "a11y/text-on-clear-glass": ["warn", "clear.html:1"],
   "swiftui/glass-on-content": ["warn", "app/Feed.swift:7"],
   "swiftui/glass-on-glass": ["warn", "app/Feed.swift:16"],
   "swiftui/reduce-transparency": ["warn", "app/Feed.swift:20"],
@@ -127,6 +128,20 @@ test("SwiftUI content, nesting and reduce-transparency rules", (t) => {
   assert.ok(has("Text(\"a\").background(Color.white.opacity(0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("@Environment(\\.accessibilityReduceTransparency) var r\nText(\"a\").background(Color.white.opacity(r ? 1 : 0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("Text(\"a\").background(.ultraThinMaterial)", "swiftui/reduce-transparency"), "system materials adapt");
+});
+
+test("text on clear glass, in SwiftUI and markup", (t) => {
+  const has = (files) => rules(t, files).includes("a11y/text-on-clear-glass");
+  assert.ok(has({ "a.swift": 'Text("Play").padding().glassEffect(.clear)' }));
+  assert.ok(has({ "a.swift": 'HStack {\n  Label("Now", systemImage: "play")\n}\n.padding()\n.glassEffect(.clear, in: .capsule)' }));
+  assert.ok(has({ "a.swift": 'Button("Play") {}.buttonStyle(.glass(.clear))' }));
+  assert.ok(!has({ "a.swift": 'Image(systemName: "play").padding().glassEffect(.clear)' }), "symbols are fine");
+  assert.ok(!has({ "a.swift": 'Text("Play").padding().glassEffect()' }), "regular is fine");
+  assert.ok(has({ "a.html": '<div class="glass" data-glass data-glass-variant="clear"><span>Play</span></div>' }));
+  assert.ok(has({ "a.tsx": 'export const A = () => <Glass variant="clear">{label}</Glass>;' }));
+  assert.ok(!has({ "a.html": '<div class="glass" data-glass data-glass-variant="clear"></div><p>Play</p>' }));
+  assert.ok(!has({ "a.tsx": '<Glass variant="clear"><Icon /></Glass>' }));
+  assert.ok(!has({ "a.html": '<div class="glass" data-glass-variant="regular">Play</div>' }));
 });
 
 test("CLI exit codes, --json, --strict and help", (t) => {

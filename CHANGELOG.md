@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Audit:** three SwiftUI rules: glass on list rows and other content, glass nested inside glass, and custom blur or translucent layers that ignore Reduce Transparency.
+- **Audit:** warns when text sits directly on clear glass, in SwiftUI and on the web.
 
 ## Unreleased
 

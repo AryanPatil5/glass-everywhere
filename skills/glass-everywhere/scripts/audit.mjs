@@ -224,6 +224,44 @@ const CHROME = new Set(["toolbar", "ToolbarItem", "ToolbarItemGroup", "safeAreaI
 // After a closing brace: optional ")" and other modifiers, then .glassEffect( on the same view.
 const PARENT_GLASS = /^\s*\)?(?:\s*\.(?!glassEffect\b)\w+\s*(?:\((?:[^()]|\([^()]*\))*\))?)*\s*\.glassEffect\s*\(/;
 
+// The view a modifier chain is attached to: the line the chain starts on,
+// or the body of the { } block it closes.
+function chainRoot(text, index) {
+  const lines = text.slice(0, index).split("\n");
+  let i = lines.length - 1;
+  while (i > 0 && /^\s*(?:\.|$)/.test(lines[i])) i--;
+  const root = lines[i].replace(/^\s+/, "");
+  if (/^[}\)]/.test(root)) {
+    const at = text.slice(0, index).lastIndexOf("\n" + lines[i]) + 1;
+    const close = text.indexOf("}", at);
+    let depth = 0;
+    for (let k = close; k >= 0; k--) {
+      if (text[k] === "}") depth++;
+      else if (text[k] === "{" && --depth === 0) return text.slice(k, close);
+    }
+  }
+  return root;
+}
+const SWIFT_TEXT = /\b(?:Text|Label|TextField)\s*\(|\bButton\s*\(\s*"/;
+
+// Visible text directly inside an element: words outside tags, or {expressions}.
+function innerText(text, start, tag) {
+  const open = new RegExp(`<${tag}(?=[\\s>/])`, "g");
+  const close = new RegExp(`</${tag}\\s*>`, "g");
+  let depth = 1;
+  let at = start;
+  while (depth > 0) {
+    open.lastIndex = close.lastIndex = at;
+    const o = open.exec(text);
+    const c = close.exec(text);
+    if (!c) return "";
+    if (o && o.index < c.index) { depth++; at = o.index + 1; }
+    else { depth--; at = c.index + 1; if (!depth) return text.slice(start, c.index); }
+  }
+  return "";
+}
+const CLEAR_TAG = /<([A-Za-z][\w.-]*)\b(?=[^>]*\b(?:data-glass-variant|variant)\s*=\s*["'{]*clear["'}])[^>]*[^/]>/g;
+
 /* ---------- rules ---------- */
 
 export function audit(dir) {
@@ -271,6 +309,15 @@ export function audit(dir) {
     }
     for (const m of file.text.matchAll(/["'`][^"'`\n]*\bbackdrop-blur\b[^"'`\n]*["'`]/g))
       if (/\btext-white\b/.test(m[0])) whiteText(file, m.index);
+
+    if (MARKUP.has(file.ext) || /\.[jt]sx$/.test(file.ext))
+      for (const m of file.text.matchAll(CLEAR_TAG)) {
+        const inner = innerText(file.text, m.index + m[0].length, m[1]).replace(/<[^>]*>/g, " ");
+        if (/[A-Za-z]{2}|\{\s*[\w."'`]/.test(inner))
+          report("warn", "a11y/text-on-clear-glass", file, m.index,
+            "Text sits directly on clear glass, which has almost no fill, so nothing keeps it readable over a bright or busy background.",
+            "Use the regular variant for anything with text, or raise --glass-fill and check it with contrast.mjs.");
+      }
 
     const map = file.text.indexOf("feDisplacementMap");
     if (map !== -1) {
@@ -328,6 +375,11 @@ export function audit(dir) {
         report("info", "swiftui/too-many-prominent", file, prominent[2].index,
           `${prominent.length} prominent glass buttons in one file.`,
           "Keep one prominent action per view and use .glass for the rest.");
+      for (const m of text.matchAll(/\.glassEffect\(\s*(?:Glass)?\.clear\b|\.buttonStyle\(\s*\.glass\(\s*\.clear\b/g))
+        if (SWIFT_TEXT.test(chainRoot(text, m.index)))
+          report("warn", "a11y/text-on-clear-glass", file, m.index,
+            "Text sits directly on clear glass, which has almost no fill, so nothing keeps it readable over a bright or busy background.",
+            "Use .regular for anything with text, or put a dimming layer under the clear glass and check it with contrast.mjs.");
       for (const m of text.matchAll(/\.glassEffect\(\s*(?:Glass)?\.clear\b/g))
         report("info", "swiftui/clear-legibility", file, m.index,
           "Clear glass gives text and symbols little separation from what's behind.",
