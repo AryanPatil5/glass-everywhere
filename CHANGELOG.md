@@ -10,7 +10,7 @@
 
 ## Unreleased
 
-- **Audit:** `swiftui/widget-glass` flags glass in files that import WidgetKit, since widgets render as static snapshots. `swiftui/interactive-static` flags `.interactive()` on views with no button or gesture.
+- **Audit:** `swiftui/widget-glass` flags glass in files that import WidgetKit, since widgets render as static snapshots. `swiftui/interactive-static` flags `.interactive()` on views with no button or gesture. `swiftui/missing-container` now only fires for glass views that are siblings in the same block, not for glass spread across a file.
 
 ## 0.1.0 - 2026-12-02
 

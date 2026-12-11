@@ -130,6 +130,14 @@ test("SwiftUI content, nesting and reduce-transparency rules", (t) => {
   assert.ok(has("Text(\"a\").background(Color.white.opacity(0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("@Environment(\\.accessibilityReduceTransparency) var r\nText(\"a\").background(Color.white.opacity(r ? 1 : 0.4))", "swiftui/reduce-transparency"));
   assert.ok(!has("Text(\"a\").background(.ultraThinMaterial)", "swiftui/reduce-transparency"), "system materials adapt");
+  const sib = (body) => has(body, "swiftui/missing-container");
+  assert.ok(sib("HStack {\n  A().glassEffect()\n  B().glassEffect()\n}"), "siblings in a stack");
+  assert.ok(sib("ZStack {\n  A().glassEffect()\n  VStack { Text(\"x\") }\n  B().glassEffect()\n}"));
+  assert.ok(!sib("HStack {\n  A().glassEffect()\n  B().glassEffect()\n}".replace("HStack", "GlassEffectContainer")), "container");
+  assert.ok(!sib("GlassEffectContainer {\n  HStack {\n    A().glassEffect()\n    B().glassEffect()\n  }\n}"), "container further up");
+  assert.ok(!sib("ZStack {\n  Content()\n  VStack { Fab().glassEffect() }\n}\n.toolbar { ToolbarItem { Bar().glassEffect() } }"), "different parts of the hierarchy");
+  assert.ok(!sib("VStack {\n  A().glassEffect()\n}\nHStack {\n  B().glassEffect()\n}"), "separate stacks");
+  assert.ok(!sib("A().glassEffect()\nB().glassEffect()"), "no block, can't tell");
   const widget = (body) => rules(t, { "w.swift": "import WidgetKit\n@available(iOS 26, *)\n" + body });
   assert.ok(widget("Text(\"a\").glassEffect()").includes("swiftui/widget-glass"));
   assert.ok(!has("Text(\"a\").glassEffect()", "swiftui/widget-glass"), "no WidgetKit import");

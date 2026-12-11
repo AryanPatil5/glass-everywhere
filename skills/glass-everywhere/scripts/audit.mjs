@@ -380,10 +380,20 @@ export function audit(dir) {
   for (const file of files) {
     const { text } = file;
     if (file.ext === ".swift") {
-      const effects = [...text.matchAll(/\.glassEffect\(/g)];
-      if (effects.length > 1 && !text.includes("GlassEffectContainer"))
-        report("warn", "swiftui/missing-container", file, effects[1].index,
-          `${effects.length} glassEffect calls without a GlassEffectContainer. Glass can't sample other glass, so neighbours look wrong and cost more.`,
+      // Glass views that sit together: two or more glassEffect calls directly inside the
+      // same block, with no GlassEffectContainer around them. Views in different parts of
+      // the hierarchy, like a toolbar and a floating button, are fine on their own.
+      const siblings = new Map();
+      for (const m of text.matchAll(/\.glassEffect\(/g)) {
+        const blocks = enclosingBlocks(text, m.index);
+        if (!blocks.length || blocks.some((b) => b.name === "GlassEffectContainer")) continue;
+        const key = blocks[0].open;
+        siblings.set(key, [...(siblings.get(key) || []), m.index]);
+      }
+      const together = [...siblings.values()].filter((v) => v.length > 1).sort((a, b) => a[1] - b[1])[0];
+      if (together)
+        report("warn", "swiftui/missing-container", file, together[1],
+          `${together.length} glassEffect calls side by side without a GlassEffectContainer. Glass can't sample other glass, so neighbours look wrong, cost more, and can't morph into each other.`,
           "Wrap views that sit together in GlassEffectContainer(spacing:).");
       const prominent = [...text.matchAll(/\.glassProminent\b/g)];
       if (prominent.length > 2)
